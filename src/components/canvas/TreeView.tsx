@@ -122,7 +122,7 @@ const CustomNodeComponent = ({
         isSelected
           ? 'ring-4 ring-amber-400 shadow-[0_0_30px_rgba(251,191,36,0.85)] scale-105 z-30 opacity-100'
           : isDimmed
-          ? 'opacity-20 grayscale scale-95 border-stone-800 bg-stone-950 shadow-none z-0 blur-[0.4px]'
+          ? 'opacity-65 border-stone-800/80 bg-stone-950/90 shadow-none z-0 hover:opacity-100 hover:scale-100 transition-all'
           : isHighlighted
           ? 'ring-2 ring-amber-400 border-amber-400/90 z-20 opacity-100 shadow-xl shadow-amber-950/60'
           : 'shadow-lg hover:scale-102 opacity-100'
@@ -180,7 +180,7 @@ const nodeTypes = {
 };
 
 const TreeViewContent: React.FC = () => {
-  const [layoutMode, setLayoutMode] = useState<'vertical' | 'horizontal'>('vertical');
+  const [layoutMode, setLayoutMode] = useState<'vertical' | 'horizontal'>('horizontal');
 
   const {
     treeLens,

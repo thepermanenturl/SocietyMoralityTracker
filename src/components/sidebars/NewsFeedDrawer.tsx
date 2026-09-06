@@ -57,9 +57,9 @@ export const NewsFeedDrawer: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
-  // Auto-fetch live breaking news when drawer opens or on mount
+  // Auto-fetch live breaking news / Daily Triad when drawer opens or on mount
   useEffect(() => {
-    if (activeDrawer === 'news' && liveNews.length === 0 && !isBackendOffline) {
+    if (activeDrawer === 'news' && liveNews.length === 0) {
       handleRefreshLiveNews();
     }
   }, [activeDrawer]);
@@ -208,43 +208,56 @@ export const NewsFeedDrawer: React.FC = () => {
       const baseUrl = getBaseUrl();
       let incoming: any[] = [];
 
+      // 1. Try querying the fast Daily Triad endpoint first
       try {
-        const res = await axios.post(`${baseUrl}/api/news/refresh`, {
-          genre: selectedGenre
-        }, { timeout: 8000 });
-        incoming = res.data?.news || res.data?.stories || [];
-      } catch (err) {
-        // Fallback query to /api/feed or /api/news
+        const triadRes = await axios.get(`${baseUrl}/api/news/triad`, { timeout: 3500 });
+        incoming = triadRes.data?.stories || [];
+      } catch {}
+
+      // 2. Fallback to /api/news/refresh or /api/feed if triad empty
+      if (!incoming || incoming.length === 0) {
         try {
-          const feedRes = await axios.get(`${baseUrl}/api/feed?genre=${selectedGenre}`, { timeout: 4000 });
-          incoming = feedRes.data?.stories || feedRes.data?.news || [];
-        } catch {
+          const res = await axios.post(`${baseUrl}/api/news/refresh`, {
+            genre: selectedGenre
+          }, { timeout: 6000 });
+          incoming = res.data?.news || res.data?.stories || [];
+        } catch (err) {
           try {
-            const newsRes = await axios.get(`${baseUrl}/api/news`, { timeout: 4000 });
-            incoming = newsRes.data?.news || [];
-          } catch {}
+            const feedRes = await axios.get(`${baseUrl}/api/feed?genre=${selectedGenre}`, { timeout: 3500 });
+            incoming = feedRes.data?.stories || feedRes.data?.news || [];
+          } catch {
+            try {
+              const newsRes = await axios.get(`${baseUrl}/api/news`, { timeout: 3500 });
+              incoming = newsRes.data?.news || [];
+            } catch {}
+          }
         }
       }
 
-      if (incoming.length > 0) {
+      if (incoming && incoming.length > 0) {
         const formattedLive = incoming.map((item: any) => ({
           ...item,
           date: item.date && !item.date.includes("Just now") ? item.date : new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }),
           devilsAdvocateStance: item.devilsAdvocateStance || item.devilsStance || item.devils_stance || {
-            headline: '😈 Policy Pragmatist',
-            analysis: 'Considers short-term administrative feasibility and trade-offs in public execution.'
+            headline: item.critic_warning ? '⚠️ Critical / Dialectical Warning' : '😈 Policy Pragmatist',
+            analysis: item.critic_warning || 'Considers administrative trade-offs and civil liberty constraints.'
+          },
+          upholderStance: item.upholderStance || {
+            headline: item.proponent_warning ? '🛡️ Proponent / Rights Stance' : '🛡️ Rights Upholder',
+            analysis: item.proponent_warning || item.summary || 'Guarantees constitutional protections.'
           }
         }));
         setLiveNews(formattedLive);
         handleSelectNewsCard(formattedLive[0]);
       } else {
-        // Use verified live wire fallback cards
+        // Fallback wire cards guarantee UI is never blank
         setLiveNews(LIVE_FALLBACK_CARDS as any);
         handleSelectNewsCard(LIVE_FALLBACK_CARDS[0]);
       }
     } catch (e) {
       console.warn("Live news load notice:", e);
       setLiveNews(LIVE_FALLBACK_CARDS as any);
+      handleSelectNewsCard(LIVE_FALLBACK_CARDS[0]);
     } finally {
       setIsRefreshing(false);
     }
@@ -328,7 +341,7 @@ export const NewsFeedDrawer: React.FC = () => {
         <div className="space-y-1.5 pt-1">
           <div className="text-[10px] font-bold text-stone-400 uppercase tracking-wider flex justify-between items-center">
             <span>Ingestion Activation Levels</span>
-            <span className="text-[9px] text-emerald-400 font-mono">Rate-Limited</span>
+            <span className="text-[9px] text-stone-400 font-mono">⏱️ 15m Throttle</span>
           </div>
           <div className="grid grid-cols-5 gap-1 text-[10px]">
             <button
@@ -411,14 +424,14 @@ export const NewsFeedDrawer: React.FC = () => {
             </select>
           </div>
 
-          {/* Refresh Button ONLY Enabled on Live Breaking News Tab (Shaded out when offline) */}
+          {/* Refresh Button ONLY Enabled on Live Breaking News Tab */}
           {activeTab === 'live' && (
             <button
               onClick={handleRefreshLiveNews}
-              disabled={isRefreshing || isBackendOffline}
+              disabled={isRefreshing}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-md ${
-                isBackendOffline
-                  ? 'bg-stone-800 text-stone-500 opacity-40 cursor-not-allowed'
+                isRefreshing
+                  ? 'bg-stone-800 text-stone-500 opacity-60 cursor-not-allowed'
                   : 'bg-amber-600 hover:bg-amber-500 text-white cursor-pointer shadow-amber-950/50'
               }`}
             >
@@ -434,10 +447,10 @@ export const NewsFeedDrawer: React.FC = () => {
         {currentDisplayedNews.length === 0 ? (
           <div className="text-center py-10 space-y-2 text-stone-400">
             <p className="text-xs">No news cards currently loaded for this tab.</p>
-            {activeTab === 'live' && !isBackendOffline && (
+            {activeTab === 'live' && (
               <button
                 onClick={handleRefreshLiveNews}
-                className="px-3 py-1.5 bg-amber-600 text-white rounded-lg text-xs font-bold"
+                className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-bold"
               >
                 Fetch Live News
               </button>

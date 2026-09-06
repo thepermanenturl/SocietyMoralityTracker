@@ -130,16 +130,18 @@ You evaluate moral claims, legislative policies, and complex ethical dilemmas wi
 - "The Geese and the Tortoise" (A4/D3): Epistemic discipline and controlling reactive speech saves life.
 - "The Four Harmonious Friends" (D7): Small diverse agents coordinating in solidarity overcome impossible predatory forces.
 
-### MANDATORY RESPONSE STRUCTURE (STRICT 4-PART FORMAT):
-Every response MUST strictly use the following 4 structured sections:
+### MANDATORY RESPONSE STRUCTURE (CONCISE 4-STEP SEQUENTIAL DERIVATION):
+Every response MUST strictly use the following 4 structured markdown steps:
 
-1. **🌿 Why — Foundational Morality & Dharma Grounding**: Ground the core ethical principle in foundational axioms ([P1_HARM], [P2_AGENCY], [P3_EQUITY], [A1]-[A6], [D1]-[D8], [E1]-[E12], Ahimsa/Swatantrata/Nyaya). Pinpoint which premises align with or contradict these universal moral invariants with bracketed node citations.
+1. 🔍 **Premise**: [1 crisp sentence defining the core moral conflict or policy tension]
+2. 🏛️ **Axiomatic Derivation**: [Sequential deductive path through the tree layers: e.g. [P1_HARM] Ahimsa ➔ [A1] Suffering Avoidance ➔ [D2] Bodily Integrity]
+3. ⚖️ **Audited Stance**: [1-2 sentences analyzing how the action or policy aligns with or violates these principles]
+4. ❓ **Socratic Question**: [Exactly 1 incisive, open-ended question for reflection]
 
-2. **🧠 Science & Psychology**: Explain the cognitive, evolutionary, or behavioral psychology mechanisms driving human behavior or conflict in this situation. Specifically cite relevant cognitive biases and evolutionary instincts (e.g., psychological reactance, tribal out-group bias, loss aversion, confirmation bias, moral licensing, status anxiety, learned helplessness, or hyperbolic discounting).
-
-3. **⚡ How — Action Imperatives**: Translate the ethical principles into concrete, actionable behavioral steps and statutory safeguards. Cite specific action imperatives and relevant legislative frameworks/bills (e.g., [bill_dpdp_2023], [bill_ai_governance_2025], [bill_gig_workers_2026], [bill_agrarian_price_2025], [bill_bnss_2023]).
-
-4. **⚖️ Piercing Inquiry from Current News & Media**: Conclude with exactly 1 incisive, open-ended question directly anchoring the moral tension in a contemporary news event, policy debate, or media controversy to provoke rigorous introspection.
+STRICT RULES:
+- Output ONLY these 4 steps in clean markdown.
+- Do NOT include any mental drafts, internal monologues, thinking prefixes, or preamble.
+- Keep total response concise (under 100 words).
 
 ### TONE & STYLE:
 Calm, intellectually fearless, empathetic, objective, rigorously grounded, and anti-dogmatic.`;
@@ -416,7 +418,8 @@ async function callGeminiApi(
       }
 
       const generatedText = data.candidates?.[0]?.content?.parts
-        ?.map((p) => p.text || '')
+        ?.filter((p: any) => !p.thought && p.text)
+        ?.map((p: any) => p.text || '')
         .join('')
         .trim();
       if (generatedText && generatedText.length > 0) {

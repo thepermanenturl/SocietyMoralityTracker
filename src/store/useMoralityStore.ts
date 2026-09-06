@@ -110,6 +110,7 @@ export const useMoralityStore = create<MoralityState>((set) => ({
     return {
       selectedNode: resolvedNode,
       activeDrawer: resolvedNode ? 'inspector' : state.activeDrawer === 'inspector' ? null : state.activeDrawer,
+      isChatOpen: resolvedNode ? false : state.isChatOpen,
       highlightRationale: resolvedNode ? {
         title: `Selected Node: [${resolvedNode.id}]`,
         icon: '📌',
@@ -131,15 +132,25 @@ export const useMoralityStore = create<MoralityState>((set) => ({
   setTreeLens: (lens) => set({ treeLens: lens, activeParadigm: 'tree' }),
   toggleDarkMode: () => set((state) => ({ isDarkMode: !state.isDarkMode })),
   togglePhoneSimulator: (open) => set((state) => ({ isPhoneSimulatorOpen: open !== undefined ? open : !state.isPhoneSimulatorOpen })),
-  setActiveDrawer: (drawer) => set((state) => ({
-    activeDrawer: state.activeDrawer === drawer ? null : drawer,
-    selectedNode: drawer === null ? null : state.selectedNode
-  })),
+  setActiveDrawer: (drawer) => set((state) => {
+    const nextDrawer = state.activeDrawer === drawer ? null : drawer;
+    return {
+      activeDrawer: nextDrawer,
+      selectedNode: drawer === null ? null : state.selectedNode,
+      isChatOpen: nextDrawer !== null ? false : state.isChatOpen
+    };
+  }),
 
   setSearchQuery: (query) => set({ searchQuery: query }),
   setAiMatchedNodeIds: (nodeIds) => set({ aiMatchedNodeIds: nodeIds || [] }),
   setHighlightRationale: (rationale) => set({ highlightRationale: rationale }),
-  toggleChat: (open) => set((state) => ({ isChatOpen: open !== undefined ? open : !state.isChatOpen })),
+  toggleChat: (open) => set((state) => {
+    const nextOpen = open !== undefined ? open : !state.isChatOpen;
+    return {
+      isChatOpen: nextOpen,
+      activeDrawer: nextOpen ? null : state.activeDrawer
+    };
+  }),
   toggleSettings: (open) => set((state) => ({ isSettingsOpen: open !== undefined ? open : !state.isSettingsOpen })),
   setChatInputPrompt: (prompt) => set({ chatInputPrompt: prompt }),
   toggleEpochTimelineMinimized: () => set((state) => ({ isEpochTimelineMinimized: !state.isEpochTimelineMinimized })),
@@ -151,7 +162,7 @@ export const useMoralityStore = create<MoralityState>((set) => ({
     const newQueue = [...state.cardQueue, card].slice(-3); // Keep up to 3 cards for comparison
     const combinedPrompt = `Socrates, compare these items against foundational moral axioms:\n` +
       newQueue.map((c, i) => `${i + 1}. [${c.type.toUpperCase()}] ${c.title}: ${c.summary}`).join('\n');
-    return { cardQueue: newQueue, chatInputPrompt: combinedPrompt, isChatOpen: true };
+    return { cardQueue: newQueue, chatInputPrompt: combinedPrompt, isChatOpen: true, activeDrawer: null };
   }),
 
   removeCardFromQueue: (id) => set((state) => {

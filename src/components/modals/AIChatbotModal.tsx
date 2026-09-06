@@ -34,6 +34,7 @@ export const AIChatbotModal: React.FC = () => {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [isConnected, setIsConnected] = useState<boolean>(true);
+  const [activeModelName, setActiveModelName] = useState<string>('Gemini 2.5 Flash');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -62,6 +63,13 @@ export const AIChatbotModal: React.FC = () => {
         const endpoint = baseUrl ? `${baseUrl.replace(/\/$/, '')}/api/health` : '/api/health';
         const res = await axios.get(endpoint, { timeout: 2500 });
         setIsConnected(res.status === 200);
+        if (res.data?.model) {
+          setActiveModelName(res.data.model);
+        } else if (endpoint.includes('8000') || parsedSettings?.mode === 'local_port') {
+          setActiveModelName('Local Qwen 1.5B (Zero-Credit)');
+        } else {
+          setActiveModelName('Gemini 2.5 Flash');
+        }
       } catch (e) {
         setIsConnected(false);
       }
@@ -146,6 +154,10 @@ export const AIChatbotModal: React.FC = () => {
         throw new Error("No response generated from AI reflection service.");
       }
 
+      if (res.data?.model) {
+        setActiveModelName(res.data.model);
+      }
+
       if (res.data?.matched_node_ids && res.data.matched_node_ids.length > 0) {
         setAiMatchedNodeIds(res.data.matched_node_ids);
         setHighlightRationale({
@@ -202,7 +214,7 @@ export const AIChatbotModal: React.FC = () => {
                 </span>
               </span>
             </div>
-            <p className="text-[10px] text-amber-400 font-semibold">Gemini 1.5 Flash • Socratic Reasoning Engine</p>
+            <p className="text-[10px] text-amber-400 font-semibold">{activeModelName} • Socratic Reasoning</p>
           </div>
         </div>
 
@@ -273,8 +285,8 @@ export const AIChatbotModal: React.FC = () => {
             }
           }
 
-          if (!cleanMessage || cleanMessage.trim().length < 5) {
-            cleanMessage = "Greetings. I am your AI Socratic Ethics Agent. Present any moral dilemma or policy topic to begin our evaluation.";
+          if (!cleanMessage || cleanMessage.trim().length === 0) {
+            return null;
           }
 
           return (
