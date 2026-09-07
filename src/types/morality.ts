@@ -116,6 +116,21 @@ export interface NewsTaskCard {
     headline: string;
     analysis: string;
   };
+  triad_slot?: number;
+  is_arc_update?: boolean;
+  parent_story_title?: string;
+  historical_analogue?: string;
+  historical_consequences?: string;
+  epoch_year?: number;
+  trust_meter?: {
+    trust_percent?: number;
+    label?: string;
+  };
+  graph_rag?: {
+    emotional_valence?: {
+      dominant?: string;
+    };
+  };
 }
 
 export type VizParadigm = 'tree' | 'prism' | 'schemes' | 'action_tree' | 'psychology_tree';
