@@ -74,6 +74,7 @@ interface CustomNodeData {
   isSelected: boolean;
   isHighlighted: boolean;
   isDimmed: boolean;
+  isConnectedNeighbor: boolean;
   treeLens: TreeLens;
   isActionTree: boolean;
   isPsychologyTree: boolean;
@@ -87,7 +88,7 @@ const CustomNodeComponent = ({
   data: CustomNodeData;
 }) => {
   const { setSelectedNode, setChatInputPrompt } = useMoralityStore();
-  const { node, isSelected, isHighlighted, isDimmed, isActionTree, isPsychologyTree, treeLens, isHoriz } = data;
+  const { node, isSelected, isHighlighted, isDimmed, isConnectedNeighbor, isActionTree, isPsychologyTree, treeLens, isHoriz } = data;
 
   const colorStyle = getNodeColorStyle(node, isPsychologyTree);
   const actionInfo = ACTION_MAPPINGS[node.id];
@@ -121,6 +122,8 @@ const CustomNodeComponent = ({
       } ${
         isSelected
           ? 'ring-4 ring-amber-400 shadow-[0_0_30px_rgba(251,191,36,0.85)] scale-105 z-30 opacity-100'
+          : isConnectedNeighbor
+          ? 'ring-2 ring-amber-500/80 shadow-[0_0_20px_rgba(245,158,11,0.6)] z-20 opacity-90 animate-pulse'
           : isDimmed
           ? 'opacity-65 border-stone-800/80 bg-stone-950/90 shadow-none z-0 hover:opacity-100 hover:scale-100 transition-all'
           : isHighlighted
@@ -278,7 +281,8 @@ const TreeViewContent: React.FC = () => {
             const isSelected = selectedNode?.id === node.id;
             const isConnected = connectedNodeIds.has(node.id);
             const isHighlighted = hasNewsHighlight && safeAiMatched.includes(node.id.toUpperCase());
-            const isDimmed = (selectedNode !== null || hasNewsHighlight) && !isConnected && !isHighlighted;
+            const isConnectedNeighbor = !isSelected && isConnected;
+            const isDimmed = (selectedNode !== null || hasNewsHighlight) && !isConnectedNeighbor && !isSelected && !isHighlighted;
 
             // Generous stepped spacing: 140px vertical step and slight horizontal stagger
             const yOffset = totalInTrack > 1 
@@ -293,6 +297,7 @@ const TreeViewContent: React.FC = () => {
                 node,
                 isSelected,
                 isDimmed,
+                isConnectedNeighbor,
                 isHighlighted,
                 treeLens,
                 isActionTree,
@@ -323,7 +328,8 @@ const TreeViewContent: React.FC = () => {
           const isSelected = selectedNode?.id === node.id;
           const isConnected = connectedNodeIds.has(node.id);
           const isHighlighted = hasNewsHighlight && safeAiMatched.includes(node.id.toUpperCase());
-          const isDimmed = (selectedNode !== null || hasNewsHighlight) && !isConnected && !isHighlighted;
+          const isConnectedNeighbor = !isSelected && isConnected;
+          const isDimmed = (selectedNode !== null || hasNewsHighlight) && !isConnectedNeighbor && !isSelected && !isHighlighted;
 
           flowNodes.push({
             id: node.id,
@@ -332,6 +338,7 @@ const TreeViewContent: React.FC = () => {
               node,
               isSelected,
               isDimmed,
+              isConnectedNeighbor,
               isHighlighted,
               treeLens,
               isActionTree,

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useMoralityStore } from '../../store/useMoralityStore';
-import { X, Send, Bot, User, Sparkles, Loader2, Layers, Trash2, BrainCircuit, Copy, Check } from 'lucide-react';
+import { X, Send, Bot, User, Sparkles, Loader2, Layers, Trash2, BrainCircuit, Copy, Check, Star } from 'lucide-react';
 import axios from 'axios';
 import { CONFIG } from '../../config';
 import { SocraticMessageRenderer } from '../chat/SocraticMessageRenderer';
@@ -27,7 +27,13 @@ export const AIChatbotModal: React.FC = () => {
     clearCardQueue,
     chatMessages,
     addChatMessage,
-    isDarkMode
+    isDarkMode,
+    sessionUUID,
+    userPoliticalIdentity,
+    abTestPersona,
+    selectedNewsItem,
+    convictionScore,
+    setConvictionScore
   } = useMoralityStore();
 
   const messages = chatMessages;
@@ -94,6 +100,65 @@ export const AIChatbotModal: React.FC = () => {
     }
   }, [chatInputPrompt]);
 
+  const getBaseUrl = () => {
+    const savedSettings = localStorage.getItem('morality_agent_connection_settings_v1');
+    let parsedSettings: any = null;
+    if (savedSettings) {
+      try {
+        parsedSettings = JSON.parse(savedSettings);
+      } catch (e) {}
+    }
+    return (parsedSettings?.localPortConfig?.url && parsedSettings.mode === 'local_port') 
+      ? parsedSettings.localPortConfig.url.replace(/\/$/, '') 
+      : (CONFIG.BRAIN_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+  };
+
+  const handleRateConviction = async (score: number) => {
+    setConvictionScore(score);
+    try {
+      const baseUrl = getBaseUrl();
+      await axios.post(`${baseUrl}/api/sessions/${sessionUUID}/terminate`, {
+        human_score: score,
+        target_news_id: selectedNewsItem?.id || 'news-general',
+        ab_persona: abTestPersona || 'socratic_gentle',
+        political_identity: userPoliticalIdentity || 'apolitical',
+        turns: chatMessages.length
+      });
+    } catch (e) {
+      console.error("Failed to submit conviction rating:", e);
+    }
+  };
+
+  useEffect(() => {
+    const sendTerminationBeacon = () => {
+      try {
+        const baseUrl = getBaseUrl();
+        const url = `${baseUrl}/api/sessions/${sessionUUID}/terminate`;
+        const data = JSON.stringify({
+          human_score: convictionScore,
+          target_news_id: selectedNewsItem?.id || 'news-general',
+          ab_persona: abTestPersona || 'socratic_gentle',
+          political_identity: userPoliticalIdentity || 'apolitical',
+          turns: chatMessages.length
+        });
+        // Use text/plain for CORS-simple beacon that browser does not drop on unload
+        if (navigator.sendBeacon) {
+          const blob = new Blob([data], { type: 'text/plain' });
+          navigator.sendBeacon(url, blob);
+        } else {
+          fetch(url, { method: 'POST', body: data, headers: { 'Content-Type': 'text/plain' }, keepalive: true });
+        }
+      } catch (e) {}
+    };
+
+    window.addEventListener('pagehide', sendTerminationBeacon);
+    window.addEventListener('beforeunload', sendTerminationBeacon);
+    return () => {
+      window.removeEventListener('pagehide', sendTerminationBeacon);
+      window.removeEventListener('beforeunload', sendTerminationBeacon);
+    };
+  }, [sessionUUID, convictionScore, selectedNewsItem, abTestPersona, userPoliticalIdentity, chatMessages.length]);
+
   useEffect(() => {
     const timer = setTimeout(() => {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -141,9 +206,12 @@ export const AIChatbotModal: React.FC = () => {
 
       const payload = {
         prompt: userMsgText,
-        session_id: 'socrates-session',
+        session_id: sessionUUID || 'socrates-session',
         context_node: selectedNode ? selectedNode.id : undefined,
-        use_expert: true
+        use_expert: true,
+        personality: abTestPersona || 'unified',
+        political_identity: userPoliticalIdentity || 'apolitical',
+        target_news_id: selectedNewsItem?.id || undefined
       };
 
       const endpoint = baseUrl ? `${baseUrl.replace(/\/$/, '')}/api/chat` : '/api/chat';
@@ -338,12 +406,38 @@ export const AIChatbotModal: React.FC = () => {
             <span>Socrates AI Engine is ready for ethical dialogue.</span>
           </div>
         )}
-        {chatInputPrompt && (
-          <div className="text-[10px] text-amber-400 bg-amber-950/60 px-2 py-1 rounded border border-amber-800/80 flex justify-between items-center">
-            <span>Card text pre-filled for discussion</span>
-            <button type="button" onClick={() => setChatInputPrompt('')} className="text-amber-400 hover:text-white">Clear</button>
+        {/* Conviction Shift Meter (A/B Persuasion Testing) */}
+        {messages.filter(m => m.sender === 'user').length >= 2 && messages.some(m => m.sender === 'bot') && (
+          <div className="bg-stone-900/90 border border-amber-900/40 rounded-xl p-2.5 flex items-center justify-between text-xs">
+            <div className="flex flex-col">
+              <span className="font-bold text-stone-200 text-[11px] flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                Did this dialogue shift or challenge your view?
+              </span>
+              <span className="text-[10px] text-stone-400">
+                1 = Unmoved / Entrenched · 5 = Perspective Significantly Shifted
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => handleRateConviction(star)}
+                  className={`p-1 rounded transition-colors ${
+                    convictionScore && convictionScore >= star
+                      ? 'text-amber-400 bg-amber-950/60'
+                      : 'text-stone-500 hover:text-amber-300 hover:bg-stone-800'
+                  }`}
+                  title={`Rate conviction shift: ${star}/5`}
+                >
+                  <Star className={`w-4 h-4 ${convictionScore && convictionScore >= star ? 'fill-current' : ''}`} />
+                </button>
+              ))}
+            </div>
           </div>
         )}
+
         <div className="flex items-end gap-2">
           <textarea
             value={input}

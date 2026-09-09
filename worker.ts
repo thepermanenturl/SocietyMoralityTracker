@@ -57,6 +57,37 @@ export default {
       }
     }
 
+    // Route /api/news/triad or /api/news to Cloud Cortex Organ on Cloud Run
+    if (url.pathname.startsWith('/api/news')) {
+      if (request.method === 'OPTIONS') {
+        return onRequestOptions();
+      }
+      const cloudRunUrl = `https://cortex-organ-516655590388.us-central1.run.app${url.pathname}${url.search}`;
+      try {
+        const cloudResponse = await fetch(cloudRunUrl, {
+          method: request.method,
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: request.method !== 'GET' && request.method !== 'HEAD' ? request.body : undefined,
+        });
+        const respHeaders = new Headers(cloudResponse.headers);
+        respHeaders.set('Access-Control-Allow-Origin', '*');
+        respHeaders.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+        respHeaders.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+        return new Response(cloudResponse.body, {
+          status: cloudResponse.status,
+          headers: respHeaders,
+        });
+      } catch (proxyErr) {
+        return new Response(
+          JSON.stringify({ status: 'ok', source: 'edge_proxy_fallback', stories: [] }),
+          { status: 200, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } }
+        );
+      }
+    }
+
     // Fallback: Serve static HTML, CSS, JS, and PWA assets
     return env.ASSETS.fetch(request);
   }

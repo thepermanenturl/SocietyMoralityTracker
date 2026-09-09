@@ -21,6 +21,9 @@ interface ChatRequestBody {
   session_id?: string;
   context_node?: string;
   history?: ChatMessage[];
+  persona?: string;
+  ab_persona?: string;
+  political_identity?: string;
 }
 
 // =============================================================================
@@ -303,7 +306,8 @@ async function callGeminiApi(
   apiKey: string,
   prompt: string,
   history: ChatMessage[] = [],
-  contextNode?: string
+  contextNode?: string,
+  persona?: string
 ): Promise<string> {
   // Build conversation history conforming to Gemini API multi-turn rules:
   // 1. Must start with role 'user'
@@ -368,9 +372,16 @@ async function callGeminiApi(
     });
   }
 
+  let systemText = SOCRATES_SYSTEM_PROMPT;
+  if (persona === 'devils_advocate_combative') {
+    systemText += `\n\n### ACTIVE A/B PERSONA: DEVIL'S ADVOCATE (COMBATIVE)\nYou must challenge the user's implicit moral axioms relentlessly. Refuse easy consensus. Expose latent contradictions between their stated stance and their root moral axioms.`;
+  } else if (persona === 'socratic_gentle') {
+    systemText += `\n\n### ACTIVE A/B PERSONA: SOCRATIC GUIDE (GENTLE)\nGuide the user via empathetic, cooperative inquiry. Help them unpack difficult trade-offs without aggression.`;
+  }
+
   const payload = {
     systemInstruction: {
-      parts: [{ text: SOCRATES_SYSTEM_PROMPT }],
+      parts: [{ text: systemText }],
     },
     contents,
     generationConfig: {
@@ -527,7 +538,7 @@ export const onRequestPost = async (context: {
 
     // Invoke Gemini Live Socratic Model
     try {
-      const aiReply = await callGeminiApi(apiKey, prompt, history, contextNode);
+      const aiReply = await callGeminiApi(apiKey, prompt, history, contextNode, body.ab_persona || body.persona);
       return new Response(
         JSON.stringify({
           status: 'ok',

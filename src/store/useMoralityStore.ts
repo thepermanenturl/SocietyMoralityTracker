@@ -39,6 +39,12 @@ interface MoralityState {
   isPhoneSimulatorOpen: boolean;
   isEpochTimelineMinimized: boolean;
   isPulseNotificationDismissed: boolean;
+  isNewsSelectionModalOpen: boolean;
+  selectedNewsItem: any | null;
+  userPoliticalIdentity: 'liberal' | 'conservative' | 'apolitical' | null;
+  abTestPersona: 'devils_advocate_combative' | 'socratic_gentle' | null;
+  sessionUUID: string;
+  convictionScore: number | null;
   cardQueue: CardQueueItem[];
   chatMessages: ChatMessage[];
 
@@ -46,6 +52,12 @@ interface MoralityState {
   cloudApiKey: string;
 
   // Actions
+  setUserPoliticalIdentity: (id: 'liberal' | 'conservative' | 'apolitical' | null) => void;
+  setAbTestPersona: (persona: 'devils_advocate_combative' | 'socratic_gentle' | null) => void;
+  setSessionUUID: (uuid: string) => void;
+  setConvictionScore: (score: number | null) => void;
+  setIsNewsSelectionModalOpen: (open: boolean) => void;
+  setSelectedNewsItem: (item: any | null) => void;
   setConnectionMode: (mode: 'local' | 'cloud' | 'offline') => void;
   setCloudApiKey: (key: string) => void;
   setSelectedNode: (node: MoralityNode | null) => void;
@@ -86,6 +98,30 @@ export const useMoralityStore = create<MoralityState>((set) => ({
   chatInputPrompt: '',
   isEpochTimelineMinimized: true,
   isPulseNotificationDismissed: false,
+  isNewsSelectionModalOpen: true,
+  selectedNewsItem: null,
+  userPoliticalIdentity: (typeof localStorage !== 'undefined' && (localStorage.getItem('user_political_identity') as any)) || null,
+  abTestPersona: (() => {
+    if (typeof localStorage === 'undefined') return 'socratic_gentle';
+    let p = localStorage.getItem('ab_test_persona') as any;
+    if (p) return p;
+    let sid = localStorage.getItem('session_uuid') || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'sid-' + Date.now());
+    let hash = 0;
+    for (let i = 0; i < sid.length; i++) { hash = (hash << 5) - hash + sid.charCodeAt(i); hash |= 0; }
+    p = Math.abs(hash) % 2 === 0 ? 'devils_advocate_combative' : 'socratic_gentle';
+    localStorage.setItem('ab_test_persona', p);
+    return p;
+  })(),
+  sessionUUID: (() => {
+    if (typeof localStorage === 'undefined') return 'session-fallback';
+    let sid = localStorage.getItem('session_uuid');
+    if (!sid) {
+      sid = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'session-' + Math.random().toString(36).substring(2, 11) + '-' + Date.now();
+      localStorage.setItem('session_uuid', sid);
+    }
+    return sid;
+  })(),
+  convictionScore: null,
   chatMessages: [
     {
       id: 'welcome',
@@ -97,6 +133,27 @@ export const useMoralityStore = create<MoralityState>((set) => ({
   cardQueue: [],
   connectionMode: 'local',
   cloudApiKey: '',
+  setUserPoliticalIdentity: (id) => {
+    if (typeof localStorage !== 'undefined' && id) {
+      localStorage.setItem('user_political_identity', id);
+    }
+    set({ userPoliticalIdentity: id });
+  },
+  setAbTestPersona: (persona) => {
+    if (typeof localStorage !== 'undefined' && persona) {
+      localStorage.setItem('ab_test_persona', persona);
+    }
+    set({ abTestPersona: persona });
+  },
+  setSessionUUID: (uuid) => {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('session_uuid', uuid);
+    }
+    set({ sessionUUID: uuid });
+  },
+  setConvictionScore: (score) => set({ convictionScore: score }),
+  setIsNewsSelectionModalOpen: (open) => set({ isNewsSelectionModalOpen: open }),
+  setSelectedNewsItem: (item) => set({ selectedNewsItem: item }),
   setConnectionMode: (mode) => set({ connectionMode: mode }),
   setCloudApiKey: (key) => set({ cloudApiKey: key }),
 

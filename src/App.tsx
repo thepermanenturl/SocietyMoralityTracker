@@ -9,11 +9,13 @@ import { MobileView } from './components/mobile/MobileView';
 import { PhoneSimulatorWorkbench } from './components/mobile/PhoneSimulatorWorkbench';
 import { NodeDetailDrawer } from './components/sidebars/NodeDetailDrawer';
 import { NewsFeedDrawer } from './components/sidebars/NewsFeedDrawer';
+import { NewsImpactSidebar } from './components/sidebars/NewsImpactSidebar';
 import { ElectorateLegislatureDrawer } from './components/sidebars/ElectorateLegislatureDrawer';
 import { HighlightRationaleCard } from './components/sidebars/HighlightRationaleCard';
 import { BottomTimelineDock } from './components/timeline/BottomTimelineDock';
 import { AIChatbotModal } from './components/modals/AIChatbotModal';
 import { SettingsModal } from './components/modals/SettingsModal';
+import { NewsSelectionModal } from './components/modals/NewsSelectionModal';
 import { GuidedTour } from './components/onboarding/GuidedTour';
 
 import { ReactFlowProvider } from '@xyflow/react';
@@ -69,6 +71,7 @@ export const App: React.FC = () => {
           {/* Desktop-Only Sidebars & Overlays */}
           <NodeDetailDrawer />
           <NewsFeedDrawer />
+          <NewsImpactSidebar />
           <ElectorateLegislatureDrawer />
           <HighlightRationaleCard />
           <BottomTimelineDock />
@@ -87,6 +90,9 @@ export const App: React.FC = () => {
 
       {/* Settings & Portable Context Modal */}
       <SettingsModal />
+
+      {/* Front-Page News & Sentiment Selection */}
+      <NewsSelectionModal />
     </div>
   );
 };

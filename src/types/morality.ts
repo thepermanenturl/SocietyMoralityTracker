@@ -131,6 +131,21 @@ export interface NewsTaskCard {
       dominant?: string;
     };
   };
+  human_impact_profile?: {
+    demographic_hurt: string;
+    hurt_percentage: number;
+    demographic_benefited: string;
+    benefited_percentage: number;
+    human_cost: string;
+    value_of_human_life_assigned: string;
+    media_evidence: Array<{
+      type: string;
+      platform: string;
+      title: string;
+      url: string;
+      proximity_score: number;
+    }>;
+  };
 }
 
 export type VizParadigm = 'tree' | 'prism' | 'schemes' | 'action_tree' | 'psychology_tree';
