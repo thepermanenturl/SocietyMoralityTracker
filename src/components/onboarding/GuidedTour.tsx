@@ -1,9 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import { driver, Driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
+import { useMoralityStore } from '../../store/useMoralityStore';
 
 export const GuidedTour: React.FC = () => {
   const driverRef = useRef<Driver | null>(null);
+  const { isAudienceModalOpen, isNewsSelectionModalOpen, audienceMode } = useMoralityStore();
 
   const startTour = () => {
     const driverObj = driver({
@@ -59,9 +61,9 @@ export const GuidedTour: React.FC = () => {
 
     window.addEventListener('start-morality-tour', handleReplayEvent);
 
-    // Auto-start tour on first visit after a brief 800ms UI mount delay
+    // Auto-start tour on first visit only after choice dialog and striation picker are completed
     const isCompleted = localStorage.getItem('morality_tour_completed_v1');
-    if (!isCompleted) {
+    if (!isCompleted && !isAudienceModalOpen && !isNewsSelectionModalOpen && audienceMode === 'adult') {
       const timer = setTimeout(() => {
         startTour();
       }, 800);
@@ -71,7 +73,7 @@ export const GuidedTour: React.FC = () => {
     return () => {
       window.removeEventListener('start-morality-tour', handleReplayEvent);
     };
-  }, []);
+  }, [isAudienceModalOpen, isNewsSelectionModalOpen, audienceMode]);
 
   return null;
 };

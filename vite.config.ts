@@ -44,13 +44,28 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src')
+      '@': path.resolve(__dirname, './src'),
+      ...(process.env.VITE_PUBLIC_CLOUD_MODE === 'true' || process.env.npm_lifecycle_event === 'build:cloud' ? {
+        [path.resolve(__dirname, './src/components/navigation/OrganismEmpathyTicker')]: path.resolve(__dirname, './src/components/stubs/EmptyStub.tsx')
+      } : {})
     }
   },
   server: {
     port: 3000,
     host: true,
     proxy: {
+      '/api/simulation': {
+        target: 'http://127.0.0.1:8002',
+        changeOrigin: true
+      },
+      '/api/dream': {
+        target: 'http://127.0.0.1:8002',
+        changeOrigin: true
+      },
+      '/api/asset': {
+        target: 'http://127.0.0.1:8002',
+        changeOrigin: true
+      },
       '/api': {
         target: 'http://127.0.0.1:8000',
         changeOrigin: true

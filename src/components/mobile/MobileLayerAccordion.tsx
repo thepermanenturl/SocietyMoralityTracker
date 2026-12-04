@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useMoralityStore } from '../../store/useMoralityStore';
-import { ENRICHED_MORALITY_NODES, EnrichedMoralityNode } from '../../data/moralityData';
+import { ENRICHED_MORALITY_NODES, EnrichedMoralityNode } from '../../data/moralityNodesData';
 import {
   ChevronDown,
   ChevronUp,

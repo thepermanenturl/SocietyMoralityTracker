@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useMoralityStore } from '../../store/useMoralityStore';
 import { NEWS_FEED_DATA } from '../../data/newsFeedData';
+import { formatNewsDate } from '../../utils/newsFormatting';
 import { X, RefreshCw, ExternalLink, Filter, History, Zap, AlertTriangle, Bot } from 'lucide-react';
 import axios from 'axios';
 import { CONFIG } from '../../config';
@@ -11,7 +12,7 @@ export const NewsFeedDrawer: React.FC = () => {
     setActiveDrawer,
     selectedNode,
     setAiMatchedNodeIds,
-    setHighlightRationale,
+    setHighlightRationale, setSelectedNewsItem,
     setChatInputPrompt,
     toggleChat,
     isPulseNotificationDismissed,
@@ -75,6 +76,7 @@ export const NewsFeedDrawer: React.FC = () => {
     const upholderAnalysis = item.upholderStance?.analysis || item.upholder_stance?.analysis || '';
     const stanceText = upholderAnalysis ? `\n\n${upholderHeadline}: ${upholderAnalysis}` : '';
 
+    setSelectedNewsItem(item);
     setHighlightRationale({
       title: `Governance News: ${item.title || 'Untitled Story'}`,
       icon: '📰',
@@ -509,7 +511,7 @@ export const NewsFeedDrawer: React.FC = () => {
                         </span>
                       )}
                     </div>
-                    <span className="text-[10px] text-amber-400 font-semibold">{item.date || ''}</span>
+                    <span className="text-[10px] text-amber-300 font-mono font-semibold">{formatNewsDate(item)}</span>
                   </div>
 
                   {/* Developing Story Arc Watchlist Tracker Banner */}

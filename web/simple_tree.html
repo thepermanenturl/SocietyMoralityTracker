@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>The Goodness Tree - 3D Explorer</title>
+  <style>
+    body { margin: 0; overflow: hidden; background-color: #020617; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    #info {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      color: #e2e8f0;
+      pointer-events: none;
+      z-index: 10;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+    }
+    h1 { margin: 0; font-size: 28px; color: #38bdf8; }
+    p { margin: 5px 0 0; font-size: 16px; color: #94a3b8; }
+    
+    /* Child-friendly floating tooltip */
+    #tooltip {
+      position: absolute;
+      background: rgba(15, 23, 42, 0.9);
+      border: 2px solid #38bdf8;
+      border-radius: 12px;
+      padding: 15px;
+      color: white;
+      font-size: 16px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+      max-width: 300px;
+      transform: translate(-50%, -100%);
+      margin-top: -15px;
+      z-index: 20;
+    }
+    #tooltip h3 { margin: 0 0 8px 0; color: #fbbf24; font-size: 18px; }
+    #tooltip p { margin: 0; color: #cbd5e1; font-size: 14px; line-height: 1.4; }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: bold;
+      margin-bottom: 8px;
+    }
+
+    /* Story Overlay Modal */
+    #story-overlay {
+      position: fixed;
+      top: 0; left: 0; width: 100vw; height: 100vh;
+      background: rgba(2, 6, 23, 0.85);
+      backdrop-filter: blur(4px);
+      display: none; /* hidden by default */
+      justify-content: center;
+      align-items: center;
+      z-index: 50;
+      opacity: 0;
+      transition: opacity 0.5s ease;
+    }
+    #story-modal {
+      background: linear-gradient(145deg, #1e293b, #0f172a);
+      border: 3px solid #38bdf8;
+      border-radius: 20px;
+      padding: 30px;
+      max-width: 500px;
+      width: 90%;
+      text-align: center;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+      transform: scale(0.8);
+      transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    #story-modal.open {
+      transform: scale(1);
+    }
+    #story-title {
+      color: #fbbf24;
+      font-size: 24px;
+      margin-top: 0;
+      margin-bottom: 15px;
+    }
+    #story-text {
+      color: #f8fafc;
+      font-size: 18px;
+      line-height: 1.5;
+      margin-bottom: 25px;
+    }
+    .story-btn {
+      display: block;
+      width: 100%;
+      background: #334155;
+      color: white;
+      border: 2px solid #475569;
+      border-radius: 12px;
+      padding: 12px;
+      margin: 10px 0;
+      font-size: 16px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .story-btn:hover {
+      background: #475569;
+      border-color: #94a3b8;
+      transform: translateY(-2px);
+    }
+    #feedback-area {
+      display: none;
+      margin-top: 20px;
+      padding: 15px;
+      border-radius: 12px;
+      font-size: 16px;
+      line-height: 1.4;
+    }
+    .feedback-correct {
+      background: rgba(34, 197, 94, 0.2);
+      border: 2px solid #22c55e;
+      color: #4ade80;
+    }
+    .feedback-wrong {
+      background: rgba(239, 68, 68, 0.2);
+      border: 2px solid #ef4444;
+      color: #f87171;
+    }
+    #close-modal-btn {
+      display: none;
+      margin-top: 20px;
+      background: #38bdf8;
+      color: #020617;
+      border: none;
+      font-weight: bold;
+      padding: 10px 20px;
+      border-radius: 20px;
+      cursor: pointer;
+      font-size: 16px;
+    }
+    #close-modal-btn:hover {
+      background: #7dd3fc;
+    }
+    #reset-view-btn {
+      position: absolute;
+      top: 15px;
+      right: 15px;
+      background: rgba(15, 23, 42, 0.85);
+      color: #38bdf8;
+      border: 1.5px solid #38bdf8;
+      border-radius: 20px;
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(4px);
+    }
+    #reset-view-btn:hover {
+      background: #38bdf8;
+      color: #020617;
+      transform: scale(1.05);
+    }
+  </style>
+
+  <!-- Load 3D Force Graph and Three.js dependencies -->
+  <script src="https://unpkg.com/three@0.147.0/build/three.min.js"></script>
+  <script src="https://unpkg.com/three-spritetext@1.8.2/dist/three-spritetext.min.js"></script>
+  <script src="https://unpkg.com/3d-force-graph@1.73.3/dist/3d-force-graph.min.js"></script>
+</head>
+<body>
+  <button id="reset-view-btn" onclick="window.resetDefaultView ? window.resetDefaultView() : null" title="Revert to Default View">
+    <span>🔄</span>
+    <span>Default View</span>
+  </button>
+
+  <div id="info">
+    <h1>🌳 The Goodness Tree</h1>
+    <p>Drag to spin • Scroll to zoom • Click a glowing orb to play a story!</p>
+  </div>
+  
+  <div id="tooltip">
+    <div id="tt-badge" class="badge"></div>
+    <h3 id="tt-title"></h3>
+    <p id="tt-desc"></p>
+  </div>
+
+  <!-- Interactive Story Modal -->
+  <div id="story-overlay">
+    <div id="story-modal">
+      <h2 id="story-title">Question Time!</h2>
+      <p id="story-text">Story text goes here...</p>
+      
+      <div id="options-container">
+        <button class="story-btn" id="option-a">Option A</button>
+        <button class="story-btn" id="option-b">Option B</button>
+      </div>
+
+      <div id="feedback-area"></div>
+      <button id="close-modal-btn">Return to Tree 🌳</button>
+    </div>
+  </div>
+
+  <div id="3d-graph"></div>
+
+  <script>
+    // --- 10-Year-Old Friendly Morality Dataset with Interactive Stories ---
+    const gData = {
+      nodes: [
+        // THE ROOTS (Core Rules)
+        { 
+          id: "root1", name: "Do Not Hurt", group: "Root", desc: "We agree not to cause unnecessary pain.", color: "#f59e0b", size: 10,
+          story: {
+            text: "You see a tiny spider crawling on the floor. Some kids want to step on it, but it's just trying to find its way outside.",
+            optA: { text: "Gently catch it in a cup and put it outside.", correct: true, feedback: "Yes! Even tiny bugs feel things. Avoiding unnecessary harm is the very first step to being a good person!" },
+            optB: { text: "Squash it so it doesn't scare anyone.", correct: false, feedback: "Oh no! The spider wasn't hurting anyone. We should always try to avoid causing pain to living things if we can." }
+          }
+        },
+        { 
+          id: "root2", name: "Everyone Matters", group: "Root", desc: "Every single person and animal has value.", color: "#f59e0b", size: 10,
+          story: {
+            text: "A new kid joins your class. They look different and don't speak the language very well yet. They look lonely at recess.",
+            optA: { text: "Ignore them and play with your usual friends.", correct: false, feedback: "Think about how lonely they must feel! 'Everyone Matters' means we value people just for existing, no matter who they are." },
+            optB: { text: "Smile, wave, and invite them to play a simple game.", correct: true, feedback: "Beautiful! 'Everyone Matters' means recognizing that every person deserves to feel welcome and valued." }
+          }
+        },
+        { 
+          id: "root3", name: "The Golden Rule", group: "Root", desc: "Treat other people the way you want to be treated.", color: "#f59e0b", size: 10,
+          story: {
+            text: "You have an extra chocolate chip cookie in your lunch, and your friend forgot their lunch at home and is very hungry.",
+            optA: { text: "Break the cookie in half and share it.", correct: true, feedback: "Exactly! The Golden Rule says treat others how you want to be treated. You'd want someone to share with you if you were hungry!" },
+            optB: { text: "Hide the cookie and eat it quickly so they don't see.", correct: false, feedback: "Think about how you would feel if you were hungry and your friend hid their food! The Golden Rule is about treating others how you wish to be treated." }
+          }
+        },
+        
+        // THE TRUNK (Basic Survival & Fairness)
+        { 
+          id: "trunk1", name: "Food & Safety", group: "Trunk", desc: "Everyone needs a full tummy and a safe place to sleep.", color: "#22c55e", size: 8,
+          story: {
+            text: "You see a news story about a family whose house was destroyed in a big storm, and they have no food or blankets.",
+            optA: { text: "Say 'that's not my problem' and change the channel.", correct: false, feedback: "It's easy to look away, but Food & Safety are the most basic needs. Without them, people can't survive or be happy." },
+            optB: { text: "Ask your parents if you can donate some old blankets or food.", correct: true, feedback: "Wonderful! Ensuring everyone has their basic survival needs met (like food and safety) is the trunk that holds up society." }
+          }
+        },
+        { 
+          id: "trunk2", name: "Fairness & Justice", group: "Trunk", desc: "When we share cookies or make rules, it must be fair.", color: "#22c55e", size: 8,
+          story: {
+            text: "You and your sibling are told to split a delicious piece of cake. You get to cut the cake with a knife.",
+            optA: { text: "Cut it exactly in half, so you both get an equal share.", correct: true, feedback: "Spot on! True fairness is when everyone gets a just and equal share, even if you are the one making the rules." },
+            optB: { text: "Cut a slightly bigger piece for yourself.", correct: false, feedback: "That's not fair! Justice means everyone gets an equal share. A good trick is: One person cuts, but the other person gets to pick their piece first!" }
+          }
+        },
+        { 
+          id: "trunk3", name: "Helping Each Other", group: "Trunk", desc: "If one person falls down, it's our job to help them up.", color: "#22c55e", size: 8,
+          story: {
+            text: "During a race at school, the kid running next to you trips and scrapes their knee badly.",
+            optA: { text: "Keep running to win the race!", correct: false, feedback: "Winning is fun, but Helping Each Other is far more important. A scraped knee hurts, and they need a friend." },
+            optB: { text: "Stop running and help them walk to the nurse.", correct: true, feedback: "You are a true hero! Human beings survive because we help each other when we fall down. That's true strength." }
+          }
+        },
+
+        // THE BRANCHES (Human Rights & Society)
+        { 
+          id: "branch1", name: "Doctors & Medicine", group: "Branch", desc: "Everyone should be able to see a doctor.", color: "#3b82f6", size: 6,
+          story: {
+            text: "Your classmate is coughing badly and looks dizzy, but says they don't want to go to the nurse because they are scared.",
+            optA: { text: "Gently encourage them and offer to walk with them to the nurse.", correct: true, feedback: "Great job! Everyone has a right to healthcare and medicine, and sometimes they just need a friend to help them get it." },
+            optB: { text: "Tell them to just toughen up and ignore the cough.", correct: false, feedback: "Oh no! Ignoring sickness can make it much worse. Everyone needs and deserves medical care when they are hurt or sick." }
+          }
+        },
+        { 
+          id: "branch2", name: "Going to School", group: "Branch", desc: "Every kid has the right to learn and discover.", color: "#3b82f6", size: 6,
+          story: {
+            text: "Your friend is crying because they can't figure out their math homework and want to just give up and drop out of school.",
+            optA: { text: "Sit with them and help them understand the math problems.", correct: true, feedback: "You're a great friend! Education is a right, and helping others learn makes the whole world a smarter, better place." },
+            optB: { text: "Tell them math is useless anyway.", correct: false, feedback: "Education is a powerful right! Learning helps us understand the world and solve big problems. We should never encourage giving up on learning." }
+          }
+        },
+        { 
+          id: "branch3", name: "Speaking Your Mind", group: "Branch", desc: "You are allowed to say what you think.", color: "#3b82f6", size: 6,
+          story: {
+            text: "Your friends want to play a game you really don't like, and you have a different idea.",
+            optA: { text: "Yell at them until they agree to play your game.", correct: false, feedback: "Speaking your mind is a right, but we must do it respectfully. Yelling hurts others and violates the 'Do Not Hurt' root!" },
+            optB: { text: "Politely say, 'I don't really like that game, can we try this one?'", correct: true, feedback: "Perfect! Freedom of expression means you can share your thoughts and feelings, as long as you do it without hurting others." }
+          }
+        },
+        { 
+          id: "branch4", name: "Treating Everyone Equally", group: "Branch", desc: "Everyone is equal, no matter what they look like.", color: "#3b82f6", size: 6,
+          story: {
+            text: "You are picking teams for a soccer game. One kid runs a little slower than everyone else.",
+            optA: { text: "Only pick the fastest kids and tell the slow kid they can't play.", correct: false, feedback: "That's discrimination! Treating everyone equally means giving everyone a chance to play and be included, no matter their abilities." },
+            optB: { text: "Make sure they get picked for a team so everyone gets to play.", correct: true, feedback: "That's the spirit! Equality means everyone gets a fair chance to participate and have fun, no matter how fast they run." }
+          }
+        },
+        { 
+          id: "branch5", name: "My Body, My Rules", group: "Branch", desc: "You are the boss of your own body.", color: "#3b82f6", size: 6,
+          story: {
+            text: "A relative you haven't seen in a while wants a big hug, but you feel shy and don't really want to be touched today.",
+            optA: { text: "Smile and offer a high-five instead.", correct: true, feedback: "Absolutely right! Bodily Integrity means YOU are the boss of your body. Offering a high-five is a polite way to set your boundary." },
+            optB: { text: "Force yourself to hug them even though it makes you uncomfortable.", correct: false, feedback: "You never have to force yourself to be touched! You are the boss of your own body, and you can always say 'no' or offer a high-five instead." }
+          }
+        },
+        
+        // THE LEAVES (Specific Good Deeds)
+        { 
+          id: "leaf1", name: "Protecting the Earth", group: "Leaf", desc: "Cleaning up trash and saving the forests.", color: "#ec4899", size: 4,
+          story: {
+            text: "You are at the park and you see an empty plastic water bottle blowing across the grass.",
+            optA: { text: "Run over, pick it up, and put it in the recycling bin.", correct: true, feedback: "Earth hero! Protecting our planet means cleaning up messes so future generations (and animals) have a beautiful home." },
+            optB: { text: "Kick the bottle into the duck pond.", correct: false, feedback: "Oh no! Plastic can hurt the ducks and pollute the water. It is our responsibility to protect the Earth for the future." }
+          }
+        },
+        { 
+          id: "leaf2", name: "Saving Animals", group: "Leaf", desc: "Making sure animals are treated with kindness.", color: "#ec4899", size: 4,
+          story: {
+            text: "You find a tiny baby bird that fell out of its nest onto the sidewalk.",
+            optA: { text: "Tell an adult so you can carefully help it back or call a wildlife rescue.", correct: true, feedback: "Great choice! Animals are vulnerable and rely on our kindness and care when they are in trouble." },
+            optB: { text: "Try to hide it in your pocket and keep it as a secret pet.", correct: false, feedback: "The baby bird needs its mother or a professional! Treating animals with kindness means doing what is actually best for them, not keeping them as toys." }
+          }
+        },
+        { 
+          id: "leaf3", name: "Stopping Bullies", group: "Leaf", desc: "Standing up for friends who are picked on.", color: "#ec4899", size: 4,
+          story: {
+            text: "An older kid is making fun of a younger student's backpack and making them cry.",
+            optA: { text: "Stand next to the younger kid and tell the bully to stop being mean.", correct: true, feedback: "You are very brave! Stopping bullies is how we enforce the rule of 'Do Not Hurt'. Standing together makes everyone safer." },
+            optB: { text: "Laugh along with the older kid so they don't make fun of you next.", correct: false, feedback: "It's scary, but joining a bully causes more harm. We must always try to stand up for those who need help!" }
+          }
+        },
+        { 
+          id: "leaf4", name: "Listening to Friends", group: "Leaf", desc: "Being a good listener when someone is sad.", color: "#ec4899", size: 4,
+          story: {
+            text: "Your best friend's pet dog just got very sick, and your friend is crying.",
+            optA: { text: "Tell them 'It's just a dog, stop crying, let's play video games.'", correct: false, feedback: "That invalidates their feelings! Listening to friends means being patient and understanding when they are hurting." },
+            optB: { text: "Sit quietly with them, give them a hug, and let them talk about it.", correct: true, feedback: "That's beautiful. Sometimes we can't fix the problem, but just being a good listener shows immense love and empathy." }
+          }
+        },
+        { 
+          id: "leaf5", name: "Voting & Choosing", group: "Leaf", desc: "Letting everyone have a voice.", color: "#ec4899", size: 4,
+          story: {
+            text: "Your group of 5 friends is trying to decide which movie to watch at a sleepover.",
+            optA: { text: "Since it's your house, you declare you are picking the movie and nobody else gets a say.", correct: false, feedback: "That's a dictatorship! Democratic Consent means everyone affected by a decision should have a voice in making it." },
+            optB: { text: "Ask everyone to raise their hand for the movie they want, and pick the winner.", correct: true, feedback: "Hooray for democracy! Voting is the fairest way to make sure everyone's voice is heard when making a group choice." }
+          }
+        }
+      ],
+      links: [
+        { source: "root1", target: "trunk1" }, { source: "root2", target: "trunk2" }, { source: "root3", target: "trunk3" },
+        { source: "root1", target: "trunk2" }, { source: "root3", target: "trunk1" }, { source: "trunk1", target: "branch1" },
+        { source: "trunk1", target: "branch5" }, { source: "trunk2", target: "branch2" }, { source: "trunk2", target: "branch4" },
+        { source: "trunk3", target: "branch3" }, { source: "branch4", target: "leaf1" }, { source: "branch5", target: "leaf2" },
+        { source: "branch4", target: "leaf3" }, { source: "branch3", target: "leaf4" }, { source: "branch3", target: "leaf5" },
+        { source: "branch2", target: "leaf5" }
+      ]
+    };
+
+    // Tooltip logic
+    const tooltip = document.getElementById('tooltip');
+    const ttBadge = document.getElementById('tt-badge');
+    const ttTitle = document.getElementById('tt-title');
+    const ttDesc = document.getElementById('tt-desc');
+
+    // Modal elements
+    const overlay = document.getElementById('story-overlay');
+    const modal = document.getElementById('story-modal');
+    const sTitle = document.getElementById('story-title');
+    const sText = document.getElementById('story-text');
+    const optA = document.getElementById('option-a');
+    const optB = document.getElementById('option-b');
+    const optionsContainer = document.getElementById('options-container');
+    const fbArea = document.getElementById('feedback-area');
+    const closeBtn = document.getElementById('close-modal-btn');
+
+    let currentStory = null;
+
+    function openModal(node) {
+      if (!node.story) return;
+      currentStory = node.story;
+      
+      sTitle.textContent = "📖 " + node.name;
+      sTitle.style.color = node.color;
+      sText.textContent = currentStory.text;
+      
+      optA.textContent = "A) " + currentStory.optA.text;
+      optB.textContent = "B) " + currentStory.optB.text;
+      
+      // Reset state
+      optionsContainer.style.display = 'block';
+      fbArea.style.display = 'none';
+      closeBtn.style.display = 'none';
+      fbArea.className = '';
+      
+      overlay.style.display = 'flex';
+      setTimeout(() => {
+        overlay.style.opacity = 1;
+        modal.classList.add('open');
+      }, 50);
+    }
+
+    function closeModal() {
+      overlay.style.opacity = 0;
+      modal.classList.remove('open');
+      setTimeout(() => {
+        overlay.style.display = 'none';
+      }, 500);
+    }
+
+    closeBtn.addEventListener('click', closeModal);
+
+    function handleAnswer(isOptA) {
+      const choice = isOptA ? currentStory.optA : currentStory.optB;
+      
+      optionsContainer.style.display = 'none';
+      fbArea.style.display = 'block';
+      fbArea.textContent = choice.feedback;
+      
+      if (choice.correct) {
+        fbArea.className = 'feedback-correct';
+      } else {
+        fbArea.className = 'feedback-wrong';
+      }
+      
+      closeBtn.style.display = 'inline-block';
+    }
+
+    optA.addEventListener('click', () => handleAnswer(true));
+    optB.addEventListener('click', () => handleAnswer(false));
+
+    try {
+      // Initialize 3D Graph with hierarchical bottom-up tree structure
+      const Graph = ForceGraph3D()
+        (document.getElementById('3d-graph'))
+          .graphData(gData)
+          .dagMode('bu')
+          .dagLevelDistance(60)
+          .backgroundColor('#020617')
+          .nodeRelSize(4)
+          .nodeVal(node => node.size)
+          .nodeColor(node => node.color)
+          .nodeLabel(node => '') 
+          .onNodeHover(node => {
+            document.body.style.cursor = node ? 'pointer' : null;
+            if (node && !modal.classList.contains('open')) { // hide tooltip if modal is open
+              tooltip.style.opacity = 1;
+              ttBadge.textContent = node.group;
+              ttBadge.style.backgroundColor = node.color;
+              ttTitle.textContent = node.name;
+              ttDesc.textContent = node.desc;
+            } else {
+              tooltip.style.opacity = 0;
+            }
+          })
+          .onNodeClick(node => {
+            const distance = 55;
+            const distRatio = 1 + distance/Math.hypot(node.x, node.y, node.z);
+            const newPos = node.x || node.y || node.z
+              ? { x: node.x * distRatio, y: node.y * distRatio, z: node.z * distRatio }
+              : { x: 0, y: 0, z: distance };
+              
+            Graph.cameraPosition(newPos, node, 1500);
+
+            // Hide tooltip during fly
+            tooltip.style.opacity = 0;
+
+            // Wait for fly animation then show the story modal!
+            setTimeout(() => {
+              openModal(node);
+            }, 1600);
+          })
+          .onBackgroundClick(() => {
+            window.resetDefaultView();
+          })
+          .linkWidth(2)
+          .linkOpacity(0.6)
+          .linkColor(() => '#94a3b8')
+          .nodeThreeObjectExtend(true)
+          .nodeThreeObject(node => {
+            try {
+              const sprite = new SpriteText(node.name);
+              sprite.color = 'white';
+              sprite.textHeight = 3.2;
+              sprite.borderWidth = 1;
+              sprite.borderColor = 'rgba(0,0,0,0.5)';
+              sprite.backgroundColor = 'rgba(0,0,0,0.45)';
+              sprite.borderRadius = 4;
+              sprite.padding = 2.5;
+              sprite.position.set(0, - (node.size + 4.5), 0);
+              return sprite;
+            } catch (e) {
+              return null;
+            }
+          });
+
+      // Spread nodes horizontally with charge repulsion
+      if (Graph.d3Force('charge')) {
+        Graph.d3Force('charge').strength(-400);
+      }
+      if (Graph.d3Force('link')) {
+        Graph.d3Force('link').distance(70);
+      }
+
+      window.resetDefaultView = function() {
+        if (typeof Graph.zoomToFit === 'function') {
+          Graph.zoomToFit(1200, 80);
+        } else {
+          Graph.cameraPosition({ x: 0, y: 30, z: 350 }, { x: 0, y: 30, z: 0 }, 1500);
+        }
+      };
+
+      window.addEventListener('message', (e) => {
+        if (e.data?.type === 'RESET_VIEW') {
+          window.resetDefaultView();
+        }
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        tooltip.style.left = e.pageX + 'px';
+        tooltip.style.top = e.pageY + 'px';
+      });
+
+      window.addEventListener('resize', () => {
+        Graph.width(window.innerWidth);
+        Graph.height(window.innerHeight);
+        setTimeout(window.resetDefaultView, 300);
+      });
+      
+      setTimeout(() => {
+        window.resetDefaultView();
+      }, 800);
+
+    } catch (err) {
+      document.body.innerHTML += `<div style="color:red; padding: 20px; z-index:9999; position:absolute; top:50px;">Error loading 3D Graph: ${err.message}</div>`;
+      console.error(err);
+    }
+  </script>
+</body>
+</html>

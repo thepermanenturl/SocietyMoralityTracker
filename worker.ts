@@ -1,14 +1,10 @@
-// Security fix 2026-12-04: the open Gemini proxy routes (/api/chat, /api/prism/refract) were removed.
-// They had no auth, no rate limit and wildcard CORS, so anyone could spend the owner's Gemini quota.
-// The guarded replacement (/api/guide with Durable Object limits) lives on the 'journey' branch.
-// The news pass-through now forwards only GET requests for the two read routes.
+// Security fix 2026-12-04: rebuilt from the live 2026-10-08 snapshot with the open routes removed.
+// Removed: /api/prism/refract (open Gemini proxy) and the /api/chat and /api/news* pass-through
+// (wildcard CORS, forwarded any method to a temporary trycloudflare tunnel that no longer exists).
 
 export interface Env {
   ASSETS: { fetch: (request: Request) => Promise<Response> };
 }
-
-const CORTEX_ORIGIN = 'https://cortex-organ-516655590388.us-central1.run.app';
-const NEWS_READ_PATHS = new Set(['/api/news', '/api/news/triad']);
 
 const json = (body: unknown, status: number): Response =>
   new Response(JSON.stringify(body), {
@@ -25,24 +21,16 @@ export default {
       return json({ status: 'ok', service: 'Socrates (Cloudflare Edge)', timestamp: new Date().toISOString() }, 200);
     }
 
-    if (NEWS_READ_PATHS.has(url.pathname)) {
-      if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
-      try {
-        const upstream = await fetch(`${CORTEX_ORIGIN}${url.pathname}${url.search}`, {
-          method: 'GET',
-          headers: { Accept: 'application/json' },
-        });
-        return new Response(upstream.body, {
-          status: upstream.status,
-          headers: { 'Content-Type': upstream.headers.get('Content-Type') ?? 'application/json', 'Cache-Control': 'no-store' },
-        });
-      } catch {
-        return json({ error: 'upstream_unavailable' }, 502);
-      }
+    if (url.pathname.startsWith('/api/')) return json({ error: 'offline' }, 404);
+
+    // Serve static HTML, CSS, JS and PWA assets (unchanged from the live build)
+    const assetResp = await env.ASSETS.fetch(request);
+    const contentType = assetResp.headers.get('content-type') || '';
+    if (contentType.includes('text/html') || url.pathname === '/' || url.pathname === '/index.html') {
+      const respHeaders = new Headers(assetResp.headers);
+      respHeaders.set('Content-Type', 'text/html; charset=utf-8');
+      return new Response(assetResp.body, { status: assetResp.status, headers: respHeaders });
     }
-
-    if (url.pathname.startsWith('/api/')) return json({ error: 'not_found' }, 404);
-
-    return env.ASSETS.fetch(request);
+    return assetResp;
   },
 };

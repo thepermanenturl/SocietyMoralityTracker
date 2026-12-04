@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dream Simulator Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: #f8fafc; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .card { background-color: #1e293b; border: 1px solid #334155; border-radius: 0.5rem; }
+    </style>
+</head>
+<body class="p-6 h-screen flex flex-col">
+    <header class="mb-6 flex justify-between items-center">
+        <div>
+            <h1 class="text-3xl font-bold text-emerald-400">Demographic Morality Dream Engine</h1>
+            <p class="text-slate-400 mt-1">Brain to Dream Integration (Zero-Cloud / Local Qwen 1.5B)</p>
+        </div>
+    </header>
+
+    <main class="flex-grow flex gap-6 h-full overflow-hidden">
+        <!-- Control Panel (Left) -->
+        <div class="w-1/3 flex flex-col gap-4 overflow-y-auto pr-2">
+            
+            <div class="card p-5">
+                <h2 class="text-xl font-semibold mb-3">1. Define the Crisis</h2>
+                <textarea id="issueInput" class="w-full h-24 p-3 bg-slate-800 text-white rounded border border-slate-600 focus:outline-none focus:border-emerald-500" placeholder="e.g. Mandatory algorithm transparency and breakdown of personalized news feed algorithms for the greater good of mental health."></textarea>
+                <button id="generateBtn" class="mt-3 w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 px-4 rounded transition-colors" onclick="generateSpectrum()">
+                    Generate Ideological Spectrum
+                </button>
+            </div>
+
+            <div id="loading" class="hidden text-emerald-400 font-mono animate-pulse">
+                [>] Brain compiling moral spectrum... please wait...
+            </div>
+
+            <!-- Faction Data Container -->
+            <div id="factionsContainer" class="flex flex-col gap-4 hidden">
+                <h3 class="text-lg font-semibold border-b border-slate-600 pb-2">Generated Factions</h3>
+                <div id="factionsList" class="flex flex-col gap-4"></div>
+                
+                <button id="injectBtn" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 px-4 rounded transition-colors hidden" onclick="injectIntoDream()">
+                    Inject Factions into Dream (RTS Engine)
+                </button>
+            </div>
+            
+        </div>
+
+        <!-- Custom Canvas Tile Map Simulation (Right) -->
+        <div class="w-2/3 h-full card flex flex-col">
+            <div class="bg-slate-800 border-b border-slate-700 p-2 flex justify-between items-center">
+                <span class="font-mono text-sm text-emerald-400">Dream Engine Forecast Visualization</span>
+            </div>
+            <div class="relative flex-grow bg-black overflow-hidden" id="canvasContainer">
+                <!-- Abstract RTS Canvas -->
+                <canvas id="dreamCanvas" class="absolute top-0 left-0 w-full h-full"></canvas>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let currentFactions = [];
+        let simRunning = false;
+        let units = [];
+        let canvas, ctx;
+
+        // Initialize Canvas
+        window.onload = () => {
+            canvas = document.getElementById('dreamCanvas');
+            ctx = canvas.getContext('2d');
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            drawGrid();
+        };
+
+        function resizeCanvas() {
+            const container = document.getElementById('canvasContainer');
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+        }
+
+        function drawGrid() {
+            ctx.fillStyle = '#0a101d';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            const tileSize = 32;
+            for(let x = 0; x < canvas.width; x += tileSize) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+            }
+            for(let y = 0; x < canvas.height; y += tileSize) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+            }
+        }
+
+        async function generateSpectrum() {
+            const issue = document.getElementById("issueInput").value.trim();
+            if (!issue) {
+                alert("Please define a crisis.");
+                return;
+            }
+
+            document.getElementById("generateBtn").disabled = true;
+            document.getElementById("loading").classList.remove("hidden");
+            document.getElementById("factionsContainer").classList.add("hidden");
+            document.getElementById("injectBtn").classList.add("hidden");
+            document.getElementById("factionsList").innerHTML = "";
+            simRunning = false;
+
+            try {
+                const response = await fetch("/api/dream", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ issue })
+                });
+
+                const res = await response.json();
+                
+                if (res.status === "success") {
+                    currentFactions = res.data.factions;
+                    renderFactions(res.data.factions);
+                    document.getElementById("factionsContainer").classList.remove("hidden");
+                    document.getElementById("injectBtn").classList.remove("hidden");
+                } else {
+                    alert("Error: " + JSON.stringify(res));
+                }
+
+            } catch (err) {
+                alert("Request failed: " + err);
+            } finally {
+                document.getElementById("generateBtn").disabled = false;
+                document.getElementById("loading").classList.add("hidden");
+            }
+        }
+
+        function renderFactions(factions) {
+            const container = document.getElementById("factionsList");
+            const colors = ['text-red-400', 'text-blue-400'];
+            
+            factions.forEach((f, idx) => {
+                let weightsHtml = "";
+                for(const [node, weight] of Object.entries(f.assigned_node_weights || {})) {
+                    weightsHtml += `<span class="inline-block bg-slate-700 text-xs px-2 py-1 rounded mr-2 mb-2">${node}: <span class="text-emerald-400 font-bold">${weight}</span></span>`;
+                }
+
+                let historyHtml = (f.historical_analogues || []).map(h => `<li class="ml-4 list-disc text-sm">${h}</li>`).join("");
+                let colorClass = colors[idx % 2];
+
+                const fDiv = document.createElement("div");
+                fDiv.className = "bg-slate-800 p-4 rounded border border-slate-600";
+                fDiv.innerHTML = `
+                    <div class="flex justify-between items-start mb-2">
+                        <h4 class="font-bold ${colorClass} text-lg">${f.name}</h4>
+                        <span class="text-xs bg-slate-900 px-2 py-1 rounded text-slate-300">${f.ideological_stance}</span>
+                    </div>
+                    <div class="mb-3">
+                        <div class="text-xs text-slate-400 mb-1 uppercase tracking-wider">Node Weights</div>
+                        ${weightsHtml}
+                    </div>
+                    <div class="mb-3">
+                        <div class="text-xs text-slate-400 mb-1 uppercase tracking-wider">Compromised Morals</div>
+                        <p class="text-sm italic text-amber-200/80 border-l-2 border-amber-500 pl-2 py-1">${f.compromised_morals}</p>
+                    </div>
+                    <div>
+                        <div class="text-xs text-slate-400 mb-1 uppercase tracking-wider">Historical Precedents</div>
+                        <ul class="text-slate-300">${historyHtml}</ul>
+                    </div>
+                `;
+                container.appendChild(fDiv);
+            });
+        }
+
+        // --- Custom Canvas Simulation ---
+        function injectIntoDream() {
+            if(currentFactions.length < 2) return;
+            
+            document.getElementById("injectBtn").innerText = "Simulating Friction...";
+            document.getElementById("injectBtn").classList.add("bg-green-600");
+            
+            units = [];
+            const f1 = currentFactions[0];
+            const f2 = currentFactions[1];
+            
+            // Faction 1 stats
+            const w1 = f1.assigned_node_weights || {};
+            const def1 = w1.X1_MARTIAL_DEFENSE || 0.5;
+            const coh1 = w1.R3_COMMUNAL_COHESION || 0.5;
+            
+            // Faction 2 stats
+            const w2 = f2.assigned_node_weights || {};
+            const def2 = w2.X1_MARTIAL_DEFENSE || 0.5;
+            const coh2 = w2.R3_COMMUNAL_COHESION || 0.5;
+
+            // Spawn units
+            for(let i=0; i<Math.floor(coh1*20)+5; i++) {
+                units.push({
+                    x: Math.random() * (canvas.width/3), 
+                    y: Math.random() * canvas.height,
+                    vx: (Math.random() - 0.2) * def1 * 3,
+                    vy: (Math.random() - 0.5) * def1 * 3,
+                    color: '#ef4444', // Red
+                    faction: 0,
+                    hp: 100
+                });
+            }
+
+            for(let i=0; i<Math.floor(coh2*20)+5; i++) {
+                units.push({
+                    x: canvas.width - (Math.random() * (canvas.width/3)), 
+                    y: Math.random() * canvas.height,
+                    vx: (Math.random() - 0.8) * def2 * 3,
+                    vy: (Math.random() - 0.5) * def2 * 3,
+                    color: '#3b82f6', // Blue
+                    faction: 1,
+                    hp: 100
+                });
+            }
+
+            simRunning = true;
+            requestAnimationFrame(simLoop);
+        }
+
+        function simLoop() {
+            if(!simRunning) return;
+            drawGrid();
+
+            // Move and draw
+            units.forEach(u => {
+                u.x += u.vx;
+                u.y += u.vy;
+                
+                // Bounds
+                if(u.x < 0 || u.x > canvas.width) u.vx *= -1;
+                if(u.y < 0 || u.y > canvas.height) u.vy *= -1;
+
+                // Collision & Friction
+                units.forEach(target => {
+                    if(target.faction !== u.faction) {
+                        const dist = Math.hypot(target.x - u.x, target.y - u.y);
+                        if(dist < 20) {
+                            // Abstract battle flash
+                            ctx.fillStyle = '#fbbf24';
+                            ctx.beginPath();
+                            ctx.arc((u.x+target.x)/2, (u.y+target.y)/2, 8, 0, Math.PI*2);
+                            ctx.fill();
+                            // Pushback
+                            u.vx *= -1.05;
+                            target.vx *= -1.05;
+                        }
+                    }
+                });
+
+                // Draw unit (Tile representation)
+                ctx.fillStyle = u.color;
+                ctx.fillRect(u.x - 6, u.y - 6, 12, 12);
+            });
+
+            requestAnimationFrame(simLoop);
+        }
+    </script>
+</body>
+</html>

@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { useMoralityStore } from '../../store/useMoralityStore';
+import { ENRICHED_MORALITY_NODES } from '../../data/moralityNodesData';
 import { X, Maximize2, Minimize2 } from 'lucide-react';
 
 export const HighlightRationaleCard: React.FC = () => {
-  const { highlightRationale, setHighlightRationale, activeDrawer } = useMoralityStore();
+  const { highlightRationale, setHighlightRationale, activeDrawer, setSelectedNode, setActiveDrawer } = useMoralityStore();
   const [isExpanded, setIsExpanded] = useState(false);
 
   if (!highlightRationale) return null;
@@ -49,9 +50,18 @@ export const HighlightRationaleCard: React.FC = () => {
         <div className="flex flex-wrap gap-1.5 pt-3 border-t border-slate-800/80 mt-2">
           <span className="text-[10px] text-slate-400 font-bold self-center">Active Nodes:</span>
           {highlightRationale.nodeIds.map((id) => (
-            <span key={id} className="text-[10px] font-extrabold bg-sky-950 border border-sky-600 text-sky-300 px-2 py-0.5 rounded-lg shadow-sm">
+            <button
+              key={id}
+              onClick={() => {
+                const target = ENRICHED_MORALITY_NODES.find(n => n.id.toLowerCase() === id.toLowerCase()) || { id, title: id, statement: '' };
+                setSelectedNode(target as any);
+                setActiveDrawer('inspector');
+              }}
+              className="text-[10px] font-extrabold bg-sky-950 hover:bg-sky-900/80 border border-sky-600 hover:border-sky-400 text-sky-300 px-2 py-0.5 rounded-lg shadow-sm transition-all cursor-pointer"
+              title={`Inspect axiom [${id}]`}
+            >
               [{id}]
-            </span>
+            </button>
           ))}
         </div>
       )}

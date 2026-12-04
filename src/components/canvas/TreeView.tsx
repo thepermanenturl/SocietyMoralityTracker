@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -7,6 +7,7 @@ import {
   Handle,
   Position,
   BackgroundVariant,
+  useReactFlow,
   type Node as FlowNode,
   type Edge as FlowEdge
 } from '@xyflow/react';
@@ -124,10 +125,10 @@ const CustomNodeComponent = ({
           ? 'ring-4 ring-amber-400 shadow-[0_0_30px_rgba(251,191,36,0.85)] scale-105 z-30 opacity-100'
           : isConnectedNeighbor
           ? 'ring-2 ring-amber-500/80 shadow-[0_0_20px_rgba(245,158,11,0.6)] z-20 opacity-90 animate-pulse'
-          : isDimmed
-          ? 'opacity-65 border-stone-800/80 bg-stone-950/90 shadow-none z-0 hover:opacity-100 hover:scale-100 transition-all'
           : isHighlighted
-          ? 'ring-2 ring-amber-400 border-amber-400/90 z-20 opacity-100 shadow-xl shadow-amber-950/60'
+          ? 'ring-4 ring-amber-400 border-amber-300 shadow-[0_0_35px_rgba(251,191,36,0.95)] z-30 opacity-100 scale-105 animate-pulse'
+          : isDimmed
+          ? 'opacity-25 border-stone-800/60 bg-stone-950/95 shadow-none z-0 hover:opacity-80 hover:scale-100 transition-all'
           : 'shadow-lg hover:scale-102 opacity-100'
       }`}
     >
@@ -141,6 +142,13 @@ const CustomNodeComponent = ({
       <div className="absolute inset-0 flex items-center justify-center text-[11px] font-black opacity-15 text-stone-300 pointer-events-none select-none tracking-widest uppercase z-0 truncate px-2">
         {node.id}
       </div>
+
+      {/* Groundwork Badge */}
+      {isHighlighted && (
+        <div className="absolute top-1.5 right-2 bg-gradient-to-r from-amber-400 to-amber-500 text-stone-950 text-[9px] font-black px-2 py-0.5 rounded-full shadow-lg tracking-wider flex items-center gap-1 z-20 animate-bounce">
+          <span>⚡ GROUNDWORK</span>
+        </div>
+      )}
 
       {/* Mode Badge Indicator */}
       {isActionTree && (
@@ -195,8 +203,11 @@ const TreeViewContent: React.FC = () => {
     setHighlightRationale,
     setChatInputPrompt,
     isDarkMode,
-    setActiveDrawer
+    setActiveDrawer,
+    setActiveParadigm
   } = useMoralityStore();
+  
+  const reactFlowInstance = useReactFlow();
 
   const activeNodes = ENRICHED_MORALITY_NODES;
   const isActionTree = treeLens === 'action';
@@ -226,6 +237,26 @@ const TreeViewContent: React.FC = () => {
       ? aiMatchedNodeIds.map(id => typeof id === 'string' ? id.toUpperCase() : '') 
       : [];
   }, [aiMatchedNodeIds]);
+
+  // Effect to automatically pan/zoom to AI-matched nodes
+  useEffect(() => {
+    if (safeAiMatched.length > 0) {
+      // Ensure we are in tree paradigm
+      setActiveParadigm('tree');
+      // Use requestAnimationFrame to let ReactFlow process nodes
+      requestAnimationFrame(() => {
+        try {
+          reactFlowInstance.fitView({
+            nodes: safeAiMatched.map(id => ({ id })),
+            duration: 800,
+            padding: 0.3
+          });
+        } catch (e) {
+          // ignore if instance not fully ready
+        }
+      });
+    }
+  }, [safeAiMatched, setActiveParadigm, reactFlowInstance]);
 
   // Compute Layout Nodes & Edges
   const { initialNodes, initialEdges } = useMemo(() => {

@@ -138,6 +138,12 @@ export interface NewsTaskCard {
     benefited_percentage: number;
     human_cost: string;
     value_of_human_life_assigned: string;
+    life_valuation_formula?: string;
+    life_valuation_why?: string;
+    highest_dissonance_for?: string;
+    dissonance_score?: number;
+    apathy_disruption_index?: number;
+    dissonance_rationale?: string;
     media_evidence: Array<{
       type: string;
       platform: string;
@@ -148,6 +154,11 @@ export interface NewsTaskCard {
   };
 }
 
-export type VizParadigm = 'tree' | 'prism' | 'schemes' | 'action_tree' | 'psychology_tree';
+export type VizParadigm = 'tree' | 'prism' | 'ternary' | 'schemes' | 'simple_tree' | 'dreamer' | 'morality_tracker_3d';
+
+export type CognitiveParadigm = 'unitary' | 'dialectical' | 'trialectical';
+
+export type PoliticalIdentity = 'conservative' | 'reform_conservative' | 'apolitical' | 'liberal' | 'rights_activist';
+
 export type TreeLens = 'moral' | 'action' | 'psychology';
 export type PerspectiveLens = 'none' | 'constitution' | 'modernBuddha' | 'wangchuk' | 'critic' | 'psychology';

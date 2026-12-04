@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dreamer View — Concentric Societal Friction Simulation (Phase 6.3 Three.js)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js & OrbitControls from CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    body { background-color: #05070d; color: #f8fafc; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    .glass-card { background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(14px); border: 1px solid rgba(51, 65, 85, 0.65); }
+    canvas { display: block; outline: none; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #0b0f19; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+  </style>
+</head>
+<body class="h-screen w-screen overflow-hidden flex flex-col p-2.5 sm:p-3.5 gap-2.5 select-none">
+
+  <!-- Top Navigation & Ecosystem Sensor Bar -->
+  <header class="glass-card rounded-2xl px-4 py-2 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-xl">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 via-indigo-600 to-purple-700 flex items-center justify-center text-xl shadow-md border border-indigo-400/40">
+        🏛️
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm sm:text-base font-black text-white tracking-tight flex items-center gap-1.5">
+            Concentric System Dynamics Engine
+            <span class="text-[9px] uppercase font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Phase 6.3 WebGL</span>
+          </h1>
+          <span id="sensory-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+            Checking sensory feeds...
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-400">Deterministic Stocks &amp; Flows • Burgess Concentric Rings • Relative Deprivation • Granovetter Thresholds</p>
+      </div>
+    </div>
+
+    <!-- Actions & Controls -->
+    <div class="flex items-center gap-2 flex-wrap">
+      <button 
+        onclick="openGuideModal()"
+        class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-slate-200 transition-all hover:border-amber-400/60"
+        title="Understand the sociological and mathematical models"
+      >
+        <span>📖</span>
+        <span>Science &amp; Spec</span>
+      </button>
+
+      <button 
+        id="btn-step" 
+        onclick="stepSimulation()" 
+        class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-700 hover:bg-slate-600 text-white border border-slate-500 transition-all shadow-md cursor-pointer"
+        title="Step forward by 1 tick"
+      >
+        <span>⏭</span>
+        <span>Step 1 Tick</span>
+      </button>
+
+      <button 
+        id="btn-play" 
+        onclick="toggleSimulation()" 
+        class="flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition-all shadow-md shadow-indigo-900/40 cursor-pointer"
+      >
+        <span id="play-icon">▶</span>
+        <span id="play-label">Auto-Run</span>
+      </button>
+
+      <button 
+        onclick="resetSimulation()" 
+        class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
+      >
+        <span>🔄</span>
+        <span>Reset</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Simulation Workbench -->
+  <main class="flex-grow flex flex-col lg:flex-row gap-2.5 min-h-0 overflow-hidden">
+    
+    <!-- 3D Three.js Concentric City Container -->
+    <div class="glass-card rounded-2xl flex-grow relative overflow-hidden flex flex-col shadow-2xl" id="canvasContainer">
+      
+      <!-- In-Canvas Top HUD: Macro Sociological Regimes -->
+      <div class="absolute top-3 left-3 z-10 flex flex-col gap-2 max-w-sm pointer-events-none">
+        
+        <!-- Regime & Stability Card -->
+        <div class="glass-card rounded-xl p-3 border border-slate-700/80 shadow-2xl pointer-events-auto bg-slate-950/85">
+          <div class="flex items-center justify-between text-xs mb-1.5">
+            <span class="font-bold text-slate-300 uppercase tracking-wider text-[10px]">Macro Regime</span>
+            <span id="regime-badge" class="font-mono font-black text-emerald-400 text-xs px-2 py-0.5 rounded bg-emerald-950/70 border border-emerald-500/40">
+              STABLE_EQUILIBRIUM
+            </span>
+          </div>
+          
+          <div class="grid grid-cols-2 gap-2 mt-2 pt-2 border-t border-slate-800 text-[11px]">
+            <div>
+              <span class="text-slate-400">Systemic Trust:</span>
+              <span id="systemic-trust-val" class="font-bold text-slate-100 ml-1 font-mono">0.82</span>
+            </div>
+            <div>
+              <span class="text-slate-400">Gini Inequality:</span>
+              <span id="systemic-gini-val" class="font-bold text-slate-100 ml-1 font-mono">0.34</span>
+            </div>
+          </div>
+
+          <!-- Stability Progress Bar -->
+          <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden border border-slate-700 mt-2">
+            <div id="stability-bar" class="bg-gradient-to-r from-emerald-500 to-teal-400 h-full transition-all duration-300" style="width: 85%"></div>
+          </div>
+        </div>
+
+        <!-- Concentric Ring Status Pill -->
+        <div class="glass-card rounded-xl p-2.5 border border-slate-700/80 text-[10px] shadow-xl flex flex-col gap-1 pointer-events-auto bg-slate-950/85">
+          <div class="font-bold text-slate-400 uppercase tracking-wider mb-0.5">Ring Status (Wealth / Grievance / Defection)</div>
+          
+          <div id="ring-row-0" class="flex items-center justify-between px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+              <span class="font-bold text-amber-200">R0 Citadel</span>
+            </div>
+            <span id="ring-metric-0" class="font-mono text-slate-300">W: 150 | G: 0.05 | OK</span>
+          </div>
+
+          <div id="ring-row-1" class="flex items-center justify-between px-1.5 py-0.5 rounded bg-sky-500/10 border border-sky-500/30">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+              <span class="font-bold text-sky-200">R1 Guilds</span>
+            </div>
+            <span id="ring-metric-1" class="font-mono text-slate-300">W: 120 | G: 0.12 | OK</span>
+          </div>
+
+          <div id="ring-row-2" class="flex items-center justify-between px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+              <span class="font-bold text-emerald-200">R2 Civitas</span>
+            </div>
+            <span id="ring-metric-2" class="font-mono text-slate-300">W: 75 | G: 0.21 | OK</span>
+          </div>
+
+          <div id="ring-row-3" class="flex items-center justify-between px-1.5 py-0.5 rounded bg-rose-500/10 border border-rose-500/30">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-rose-400"></span>
+              <span class="font-bold text-rose-200">R3 Margins</span>
+            </div>
+            <span id="ring-metric-3" class="font-mono text-slate-300">W: 45 | G: 0.28 | OK</span>
+          </div>
+          
+          <div class="mt-1 pt-1.5 border-t border-slate-700/60 text-[9px] text-slate-400 flex flex-col gap-0.5">
+            <div><span class="text-amber-200">█ Pulse (Opacity):</span> Scales with Grievance magnitude</div>
+            <div><span class="text-emerald-200">↕ Height:</span> Scales with Wealth accumulation</div>
+          </div>
+        </div>
+
+        <!-- Active CAG Audit Alert (when triggered) -->
+        <div id="audit-event-card" class="hidden glass-card rounded-xl p-2.5 border border-rose-500/80 shadow-2xl pointer-events-auto bg-rose-950/80 text-[11px] text-rose-200 animate-pulse">
+          <div class="flex items-center gap-1.5 font-bold text-rose-300">
+            <span>🚨</span>
+            <span id="audit-event-title">CAG Audit Exposure</span>
+          </div>
+          <p id="audit-event-headline" class="text-[10px] text-slate-300 mt-1 leading-tight font-mono"></p>
+        </div>
+
+      </div>
+
+      <!-- WebGL Three.js Viewport -->
+      <div id="threeContainer" class="w-full h-full relative cursor-grab active:cursor-grabbing"></div>
+
+      <!-- In-Canvas Bottom Controls Overlay -->
+      <div class="absolute bottom-3 left-3 right-3 z-10 flex items-center justify-between pointer-events-none">
+        <div class="glass-card px-3 py-1.5 rounded-xl border border-slate-700/80 text-[11px] text-slate-300 pointer-events-auto bg-slate-950/75 flex items-center gap-2">
+          <span>🖱️ Click/drag to orbit 3D city • Scroll to zoom • Click any concentric ring to inspect</span>
+        </div>
+        <div class="glass-card px-3 py-1.5 rounded-xl border border-slate-700/80 text-[11px] text-slate-400 pointer-events-auto bg-slate-950/75 font-mono">
+          Tick: <span id="tick-counter" class="text-white font-bold">0</span> | Engine: <span class="text-emerald-400 font-bold">System Dynamics</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Sidebar: District Inspector & System Dynamics Parameters -->
+    <div class="glass-card rounded-2xl w-full lg:w-[410px] shrink-0 p-3.5 flex flex-col gap-3 overflow-y-auto shadow-2xl">
+      
+      <!-- 1. Real-Time Sensory Connection Status -->
+      <div class="bg-slate-900/90 p-3 rounded-xl border border-slate-700/80 flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+            <span>📡</span>
+            <span>Sensory Integration Feed</span>
+          </span>
+          <span id="sensory-pill" class="text-[9px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">Connecting</span>
+        </div>
+        <p id="sensory-desc" class="text-[11px] text-slate-400 leading-relaxed font-mono">
+          Querying make_a_sense (Port 8001) for CAG audit reports and news credibility vectors...
+        </p>
+      </div>
+
+      <!-- 2. Ring Deep Inspection Card -->
+      <div class="bg-slate-900/90 p-3.5 rounded-xl border border-slate-700/80 flex flex-col gap-2.5">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-black text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
+            <span>🔬</span>
+            <span id="inspect-title">Selected Ring: R0 Citadel</span>
+          </label>
+          <span id="inspect-tag" class="text-[10px] text-amber-400 font-mono">Center</span>
+        </div>
+
+        <div id="inspect-body" class="flex flex-col gap-2 text-xs">
+          <div class="text-[11px] text-slate-300 font-medium leading-relaxed" id="inspect-desc">
+            Governance &amp; Constitutional Judiciary. Holds statutory authority and regulatory decrees.
+          </div>
+          
+          <div class="grid grid-cols-2 gap-2 bg-slate-950/80 p-2 rounded-lg border border-slate-800 font-mono text-[11px]">
+            <div>
+              <span class="text-slate-400">Wealth Stock:</span>
+              <span id="ins-wealth" class="text-amber-400 font-bold ml-1">150.0</span>
+            </div>
+            <div>
+              <span class="text-slate-400">Trust:</span>
+              <span id="ins-trust" class="text-sky-400 font-bold ml-1">0.850</span>
+            </div>
+            <div>
+              <span class="text-slate-400">Grievance:</span>
+              <span id="ins-grievance" class="text-rose-400 font-bold ml-1">0.050</span>
+            </div>
+            <div>
+              <span class="text-slate-400">Compliance:</span>
+              <span id="ins-compliance" class="text-emerald-400 font-bold ml-1">0.990</span>
+            </div>
+          </div>
+
+          <div class="text-[10px] text-slate-400 bg-slate-950/60 p-2 rounded border border-slate-800">
+            <span class="font-bold text-slate-300">Logistic Defection State:</span>
+            <span id="ins-defection" class="text-emerald-400 font-mono font-bold ml-1">NORMAL (Compliant)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Mathematical Parameters (Gurr & Granovetter Specs) -->
+      <div class="bg-slate-900/90 p-3 rounded-xl border border-slate-700/80 flex flex-col gap-2 text-xs">
+        <div class="font-bold text-slate-300 uppercase tracking-wider text-[10px] flex items-center justify-between">
+          <span>📐 Model Coefficients</span>
+          <span class="font-mono text-slate-500">Spec 6.1</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5 text-[10px] font-mono text-slate-400">
+          <div class="p-1.5 rounded bg-slate-950/70 border border-slate-800">
+            <span class="text-amber-300 font-bold">α = 0.08</span> (Subsistence)
+          </div>
+          <div class="p-1.5 rounded bg-slate-950/70 border border-slate-800">
+            <span class="text-sky-300 font-bold">β = 0.05</span> (Distrust)
+          </div>
+          <div class="p-1.5 rounded bg-slate-950/70 border border-slate-800">
+            <span class="text-rose-300 font-bold">γ = 0.04</span> (Deprivation)
+          </div>
+          <div class="p-1.5 rounded bg-slate-950/70 border border-slate-800">
+            <span class="text-emerald-300 font-bold">θ = 0.70</span> (Tipping Pt)
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Tick Causality Log (Step-by-Step Logic) -->
+      <div class="bg-slate-900/90 p-3 rounded-xl border border-slate-700/80 flex flex-col gap-2 text-xs flex-grow overflow-hidden">
+        <div class="font-bold text-slate-300 uppercase tracking-wider text-[10px] flex items-center justify-between border-b border-slate-700 pb-1.5 shrink-0">
+          <span class="flex items-center gap-1.5"><span>📜</span> Causality Event Log</span>
+          <button onclick="clearCausalityLog()" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-400">Clear</button>
+        </div>
+        <div id="causality-log" class="flex flex-col gap-2 overflow-y-auto pr-1 h-full font-mono text-[10px] leading-relaxed">
+          <div class="text-slate-500 italic">Waiting for simulation ticks...</div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Science & Spec Guide Modal -->
+  <div id="guideModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="glass-card rounded-2xl max-w-xl w-full p-5 border border-slate-700 shadow-2xl flex flex-col gap-4 text-xs">
+      <div class="flex items-center justify-between border-b border-slate-700 pb-2">
+        <h2 class="text-sm font-bold text-amber-300 flex items-center gap-2">
+          <span>🏛️</span>
+          <span>Scientific Grounding of Dreamer Engine</span>
+        </h2>
+        <button onclick="closeGuideModal()" class="text-slate-400 hover:text-white text-base">✕</button>
+      </div>
+      <div class="flex flex-col gap-2.5 leading-relaxed text-slate-300 max-h-[70vh] overflow-y-auto pr-2">
+        <p><strong>1. Jay Forrester's System Dynamics (1969):</strong> Civilization modeled as stocks and flows (Wealth, Trust, Grievance) with coupled non-linear difference equations, executing with zero random noise.</p>
+        <p><strong>2. Burgess Concentric Zone Model (1925):</strong> 4 sociological concentric rings: $R_0$ Citadel (Judiciary/Governance), $R_1$ Guilds (Commerce), $R_2$ Civitas (Labor/Citizens), and $R_3$ Margins (Precariat).</p>
+        <p><strong>3. Ted Gurr's Relative Deprivation (1970):</strong> Grievance grows not just from poverty, but from adjacent-ring inequality ($\max(0, W_{i-1} - W_i)$).</p>
+        <p><strong>4. Granovetter's Collective Tipping Points (1978):</strong> Compliance follows a steep logistic curve ($k=12, \theta=0.70$), triggering catastrophic defection only when grievance exceeds critical threshold.</p>
+        <p><strong>5. Zero-Credit & Zero-Mock Law:</strong> Simulation is fully deterministic. Real sensory feeds from Port 8001 drive CAG audit penalties.</p>
+      </div>
+      <div class="flex justify-end pt-2 border-t border-slate-800">
+        <button onclick="closeGuideModal()" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 rounded-xl font-bold text-white">Understood</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- State & Constants ---
+    let isRunning = false;
+    let simInterval = null;
+    let currentTick = 0;
+    let selectedRingId = 0;
+    let latestTelemetry = null;
+
+    const RING_DATA = [
+      { id: 0, name: 'Citadel', role: 'Governance & Constitutional Judiciary', desc: 'Holds statutory authority and regulatory decrees.' },
+      { id: 1, name: 'Guilds', role: 'Commercial Enterprise & Markets', desc: 'Generates economic liquidity, trade, and capital reserves.' },
+      { id: 2, name: 'Civitas', role: 'Working Class & Civic Society', desc: 'Supplies civic labor, social trust, and demographic reproduction.' },
+      { id: 3, name: 'Margins', role: 'Informal Sector & Precariat', desc: 'Absorbs external shocks, resource scarcity, and policy externalities.' }
+    ];
+
+    // --- Three.js WebGL Scene Setup ---
+    let scene, camera, renderer, controls;
+    let buildingMeshes = [];
+    let ringMeshes = [];
+    let divisionWallRings = [];
+
+    const ringRadii = [
+      { inner: 0, outer: 22, color: 0xf59e0b, name: 'Citadel' },
+      { inner: 25, outer: 48, color: 0x38bdf8, name: 'Guilds' },
+      { inner: 52, outer: 76, color: 0x10b981, name: 'Civitas' },
+      { inner: 80, outer: 105, color: 0xf43f5e, name: 'Margins' }
+    ];
+
+    function initThree() {
+      const container = document.getElementById('threeContainer');
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x05070d);
+      scene.fog = new THREE.FogExp2(0x05070d, 0.0035);
+
+      camera = new THREE.PerspectiveCamera(45, width / height, 1, 1000);
+      camera.position.set(0, 110, 150);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.05;
+      controls.maxPolarAngle = Math.PI / 2.1;
+      controls.minDistance = 40;
+      controls.maxDistance = 350;
+
+      // Lights
+      const ambientLight = new THREE.AmbientLight(0x1e293b, 1.8);
+      scene.add(ambientLight);
+
+      const centerLight = new THREE.PointLight(0xf59e0b, 2.5, 200);
+      centerLight.position.set(0, 30, 0);
+      scene.add(centerLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+      dirLight.position.set(60, 120, 50);
+      scene.add(dirLight);
+
+      buildCityGeometry();
+
+      // Raycasting for Ring selection
+      const raycaster = new THREE.Raycaster();
+      const mouse = new THREE.Vector2();
+
+      renderer.domElement.addEventListener('click', (e) => {
+        const rect = renderer.domElement.getBoundingClientRect();
+        mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+        raycaster.setFromCamera(mouse, camera);
+        const intersects = raycaster.intersectObjects(ringMeshes);
+        if (intersects.length > 0) {
+          const hitRing = intersects[0].object.userData.ringId;
+          if (hitRing !== undefined) {
+            selectRing(hitRing);
+          }
+        }
+      });
+
+      window.addEventListener('resize', onWindowResize);
+      animate();
+    }
+
+    function buildCityGeometry() {
+      // 1. Annular Ground Rings
+      ringRadii.forEach((r, idx) => {
+        const ringGeo = new THREE.RingGeometry(r.inner, r.outer, 64);
+        const ringMat = new THREE.MeshStandardMaterial({
+          color: 0x0f172a,
+          roughness: 0.8,
+          metalness: 0.2,
+          side: THREE.DoubleSide
+        });
+        const mesh = new THREE.Mesh(ringGeo, ringMat);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.y = 0;
+        mesh.userData = { ringId: idx };
+        scene.add(mesh);
+        ringMeshes.push(mesh);
+
+        // Glowing boundary line
+        const edgeGeo = new THREE.RingGeometry(r.outer - 0.5, r.outer, 64);
+        const edgeMat = new THREE.MeshBasicMaterial({
+          color: r.color,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.45
+        });
+        const edgeMesh = new THREE.Mesh(edgeGeo, edgeMat);
+        edgeMesh.rotation.x = -Math.PI / 2;
+        edgeMesh.position.y = 0.1;
+        scene.add(edgeMesh);
+        divisionWallRings.push(edgeMesh);
+      });
+
+      // 2. Procedural 3D Buildings across Concentric Rings
+      const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+
+      ringRadii.forEach((r, ringId) => {
+        const count = [24, 60, 110, 160][ringId];
+        const instancedMat = new THREE.MeshStandardMaterial({
+          color: ringId === 0 ? 0xf59e0b : (ringId === 1 ? 0x38bdf8 : (ringId === 2 ? 0x10b981 : 0xf43f5e)),
+          roughness: 0.5,
+          metalness: 0.5
+        });
+
+        const instancedMesh = new THREE.InstancedMesh(boxGeo, instancedMat, count);
+        instancedMesh.userData = { ringId };
+        const dummy = new THREE.Object3D();
+
+        for (let i = 0; i < count; i++) {
+          const angle = (i / count) * Math.PI * 2 + (ringId * 0.35);
+          const rad = r.inner + 4 + ((i % 3) * (r.outer - r.inner - 8) / 3);
+          const x = Math.cos(angle) * rad;
+          const z = Math.sin(angle) * rad;
+
+          const baseH = [16, 11, 7, 3.5][ringId];
+          const height = baseH * (0.8 + ((i % 5) * 0.1));
+          const width = [3.5, 2.8, 2.2, 1.8][ringId];
+
+          dummy.position.set(x, height / 2, z);
+          dummy.scale.set(width, height, width);
+          dummy.rotation.y = angle;
+          dummy.updateMatrix();
+
+          instancedMesh.setMatrixAt(i, dummy.matrix);
+        }
+
+        instancedMesh.instanceMatrix.needsUpdate = true;
+        scene.add(instancedMesh);
+        buildingMeshes.push(instancedMesh);
+      });
+    }
+
+    function onWindowResize() {
+      const container = document.getElementById('threeContainer');
+      if (!container || !camera || !renderer) return;
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (controls) controls.update();
+      if (renderer && scene && camera) renderer.render(scene, camera);
+    }
+
+    // --- Deterministic Client Fallback (Identical Math to Phase 6.2 spec) ---
+    class ClientSystemDynamics {
+      constructor() {
+        this.tick = 0;
+        this.w = [150.0, 120.0, 75.0, 45.0];
+        this.w_prev = [...this.w];
+        this.trust = [0.85, 0.75, 0.65, 0.55];
+        this.grievance = [0.05, 0.13, 0.21, 0.29];
+        this.compliance = [0.99, 0.99, 0.99, 0.99];
+      }
+
+      step() {
+        this.tick++;
+        const W_MIN = 40.0;
+        // Economic flow
+        for (let i = 0; i < 4; i++) {
+          this.w_prev[i] = this.w[i];
+          const prod = (1.0 - 0.4 * this.grievance[i]) * (0.5 + 0.5 * this.compliance[i]);
+          const gain = (5.0 - i * 1.0) * prod;
+          this.w[i] = Math.max(5.0, this.w[i] + (gain - 2.5));
+        }
+        // Relative Deprivation Grievance
+        for (let i = 0; i < 4; i++) {
+          const w_adj = i > 0 ? this.w[i - 1] : this.w[0];
+          const dep = Math.max(0, w_adj - this.w[i]);
+          const sub = Math.max(0, 1.0 - (this.w[i] / W_MIN));
+          const dg = 0.08 * sub + 0.05 * (1 - this.trust[i]) + 0.04 * (dep / W_MIN) - 0.03 * this.compliance[i];
+          this.grievance[i] = Math.max(0, Math.min(1.0, this.grievance[i] + dg));
+        }
+        // Trust
+        for (let i = 0; i < 4; i++) {
+          const growth = (this.w[i] - this.w_prev[i]) / (this.w_prev[i] + 1e-4);
+          const dt = 0.02 * growth - 0.06 * this.grievance[i];
+          this.trust[i] = Math.max(0, Math.min(1.0, this.trust[i] + dt));
+        }
+        // Granovetter compliance
+        for (let i = 0; i < 4; i++) {
+          const exp = Math.max(-30, Math.min(30, 12.0 * (this.grievance[i] - 0.70)));
+          this.compliance[i] = 1.0 / (1.0 + Math.exp(exp));
+        }
+        // Gini & Trust
+        const totalW = this.w.reduce((a, b) => a + b, 0);
+        let diffSum = 0;
+        for (let i = 0; i < 4; i++) {
+          for (let j = 0; j < 4; j++) diffSum += Math.abs(this.w[i] - this.w[j]);
+        }
+        const gini = diffSum / (2 * 4 * totalW);
+        const avgTrust = this.trust.reduce((a, b) => a + b, 0) / 4;
+
+        let regime = 'STABLE_EQUILIBRIUM';
+        if (this.compliance[2] < 0.35 || this.trust[0] < 0.20) regime = 'INSTITUTIONAL_BREACH';
+        else if (this.grievance.some(g => g >= 0.45)) regime = 'CIVIL_STRAIN';
+
+        return {
+          tick: this.tick,
+          regime,
+          systemic_trust: Math.round(avgTrust * 100) / 100,
+          systemic_gini: Math.round(gini * 100) / 100,
+          rings: [0, 1, 2, 3].map(i => ({
+            id: i,
+            name: RING_DATA[i].name,
+            elevation: Math.round((this.w[i] / 65) * 100) / 100,
+            glow: ['#fbbf24', '#38bdf8', '#10b981', '#f43f5e'][i],
+            pulse_hz: 1.0,
+            fracture_pct: Math.pow(this.grievance[i], 1.3),
+            wealth: Math.round(this.w[i] * 10) / 10,
+            trust: Math.round(this.trust[i] * 1000) / 1000,
+            grievance: Math.round(this.grievance[i] * 1000) / 1000,
+            compliance: Math.round(this.compliance[i] * 1000) / 1000,
+            in_defection: this.compliance[i] < 0.25
+          }))
+        };
+      }
+    }
+
+    const fallbackEngine = new ClientSystemDynamics();
+
+    // --- Telemetry Polling & Execution ---
+    async function stepSimulation() {
+      let frame = null;
+      let sensoryStatus = null;
+
+      try {
+        // Try Python Simulator Bridge on Port 8002
+        const res = await fetch('http://127.0.0.1:8002/api/simulation/step', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dt: 1.0 })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          frame = data.frame;
+          sensoryStatus = data.sensory_status;
+        }
+      } catch (err) {
+        // Fallback to deterministic client solver if server bridge is not running
+      }
+
+      if (!frame) {
+        frame = fallbackEngine.step();
+        sensoryStatus = {
+          connected: false,
+          message: 'Sensory organ offline (Port 8001) — Simulation running on baseline axioms (Zero Heuristics)'
+        };
+      }
+
+      applyTelemetryFrame(frame, sensoryStatus);
+    }
+
+    function applyTelemetryFrame(frame, sensory) {
+      latestTelemetry = frame;
+      currentTick = frame.tick;
+
+      // Update UI Counters & Badges
+      document.getElementById('tick-counter').innerText = frame.tick;
+      document.getElementById('systemic-trust-val').innerText = frame.systemic_trust.toFixed(2);
+      document.getElementById('systemic-gini-val').innerText = frame.systemic_gini.toFixed(2);
+
+      // Regime Badge
+      const regimeBadge = document.getElementById('regime-badge');
+      regimeBadge.innerText = frame.regime;
+      if (frame.regime === 'STABLE_EQUILIBRIUM') {
+        regimeBadge.className = 'font-mono font-black text-emerald-400 text-xs px-2 py-0.5 rounded bg-emerald-950/70 border border-emerald-500/40';
+      } else if (frame.regime === 'CIVIL_STRAIN') {
+        regimeBadge.className = 'font-mono font-black text-amber-400 text-xs px-2 py-0.5 rounded bg-amber-950/70 border border-amber-500/40';
+      } else {
+        regimeBadge.className = 'font-mono font-black text-rose-400 text-xs px-2 py-0.5 rounded bg-rose-950/70 border border-rose-500/40 animate-pulse';
+      }
+
+      // Stability Bar
+      const stabPct = Math.max(5, Math.min(100, Math.round(frame.systemic_trust * 100)));
+      document.getElementById('stability-bar').style.width = stabPct + '%';
+
+      // Sensory Integration Badge
+      const sensoryBadge = document.getElementById('sensory-badge');
+      const sensoryPill = document.getElementById('sensory-pill');
+      const sensoryDesc = document.getElementById('sensory-desc');
+
+      if (sensory && sensory.connected) {
+        sensoryBadge.innerText = '● Sensory Connected (8001)';
+        sensoryBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-500/40';
+        sensoryPill.innerText = 'ONLINE (Port 8001)';
+        sensoryPill.className = 'text-[9px] font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700';
+        sensoryDesc.innerText = sensory.message || 'Live CAG Audits & News Trust streams active.';
+      } else {
+        sensoryBadge.innerText = '⚠️ Sensory Offline (Baseline)';
+        sensoryBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-950/80 text-amber-300 border border-amber-500/40';
+        sensoryPill.innerText = 'OFFLINE';
+        sensoryPill.className = 'text-[9px] font-mono px-2 py-0.5 rounded bg-slate-800 text-amber-400 border border-slate-700';
+        sensoryDesc.innerText = 'Sensory organ offline — simulation using baseline axioms (Zero Heuristics)';
+      }
+
+      // Ring Status Mini-Rows
+      frame.rings.forEach(r => {
+        const metricEl = document.getElementById(`ring-metric-${r.id}`);
+        if (metricEl) {
+          const defTxt = r.in_defection ? 'DEFECT' : 'OK';
+          metricEl.innerText = `W: ${r.wealth} | G: ${r.grievance.toFixed(2)} | ${defTxt}`;
+          metricEl.className = r.in_defection ? 'font-mono text-rose-400 font-bold' : 'font-mono text-slate-300';
+        }
+      });
+
+      // Active CAG Event Card
+      const auditCard = document.getElementById('audit-event-card');
+      if (frame.active_event) {
+        auditCard.classList.remove('hidden');
+        document.getElementById('audit-event-title').innerText = frame.active_event.type || 'CAG Audit Exposure';
+        document.getElementById('audit-event-headline').innerText = frame.active_event.headline || '';
+      } else {
+        auditCard.classList.add('hidden');
+      }
+
+      // Update 3D Building Heights & Wall Colors
+      updateThreeMeshes(frame);
+
+      // Refresh District Inspector
+      selectRing(selectedRingId);
+
+      // Add to Causality Log
+      appendCausalityLog(frame, sensory);
+    }
+
+    function updateThreeMeshes(frame) {
+      if (!buildingMeshes.length) return;
+
+      frame.rings.forEach((ring, idx) => {
+        const mesh = buildingMeshes[idx];
+        if (!mesh) return;
+
+        // Scale heights based on ring wealth elevation
+        const scaleFactor = Math.max(0.2, ring.elevation / 1.5);
+        mesh.scale.set(1, scaleFactor, 1);
+
+        // Flash boundary line opacity with grievance pulse
+        if (divisionWallRings[idx]) {
+          divisionWallRings[idx].material.opacity = 0.3 + (ring.grievance * 0.6);
+        }
+      });
+    }
+
+    function selectRing(ringId) {
+      selectedRingId = ringId;
+      const data = RING_DATA[ringId];
+      document.getElementById('inspect-title').innerText = `Selected Ring: R${ringId} ${data.name}`;
+      document.getElementById('inspect-tag').innerText = `Ring ${ringId}`;
+      document.getElementById('inspect-desc').innerText = `${data.role}. ${data.desc}`;
+
+      if (latestTelemetry && latestTelemetry.rings && latestTelemetry.rings[ringId]) {
+        const r = latestTelemetry.rings[ringId];
+        document.getElementById('ins-wealth').innerText = r.wealth;
+        document.getElementById('ins-trust').innerText = r.trust.toFixed(3);
+        document.getElementById('ins-grievance').innerText = r.grievance.toFixed(3);
+        document.getElementById('ins-compliance').innerText = r.compliance.toFixed(3);
+
+        const defEl = document.getElementById('ins-defection');
+        if (r.in_defection) {
+          defEl.innerText = 'ACTIVE DEFECTION (Strikes / Riots)';
+          defEl.className = 'text-rose-400 font-mono font-black ml-1 animate-pulse';
+        } else {
+          defEl.innerText = 'NORMAL (Compliant)';
+          defEl.className = 'text-emerald-400 font-mono font-bold ml-1';
+        }
+      }
+    }
+
+    function clearCausalityLog() {
+      const log = document.getElementById('causality-log');
+      log.innerHTML = '<div class="text-slate-500 italic">Waiting for simulation ticks...</div>';
+    }
+
+    function appendCausalityLog(frame, sensory) {
+      const log = document.getElementById('causality-log');
+      // Remove placeholder if present
+      if (log.innerHTML.includes('Waiting for simulation ticks...')) {
+        log.innerHTML = '';
+      }
+
+      // Build causality entry
+      const entry = document.createElement('div');
+      entry.className = 'bg-slate-950/60 p-2 rounded border border-slate-800 flex flex-col gap-1 mb-1 shadow-sm';
+      
+      let html = `<div class="font-bold text-slate-300">Tick ${frame.tick}</div>`;
+      
+      // Input / Sensory event
+      if (frame.active_event) {
+        html += `<div class="text-rose-300">↳ <span class="font-bold">Input (CAG Audit):</span> ${frame.active_event.headline}</div>`;
+      } else if (sensory && sensory.connected) {
+        html += `<div class="text-sky-300">↳ <span class="font-bold">Input (News Credibility):</span> Stable baseline.</div>`;
+      } else {
+        html += `<div class="text-amber-300">↳ <span class="font-bold">Input (Baseline Axioms):</span> No sensory override.</div>`;
+      }
+
+      // Output / Resulting state
+      const criticalRings = frame.rings.filter(r => r.in_defection || r.grievance > 0.4);
+      if (criticalRings.length > 0) {
+        const ringNames = criticalRings.map(r => `R${r.id}`).join(', ');
+        html += `<div class="text-rose-400">↳ <span class="font-bold">Result:</span> Strain detected in ${ringNames}. Systemic Trust: ${frame.systemic_trust.toFixed(2)}</div>`;
+      } else {
+        html += `<div class="text-emerald-300">↳ <span class="font-bold">Result:</span> Equilibrium maintained. Systemic Trust: ${frame.systemic_trust.toFixed(2)}</div>`;
+      }
+
+      // Regime change or stability
+      html += `<div class="text-slate-400">↳ <span class="font-bold">Regime:</span> ${frame.regime}</div>`;
+
+      entry.innerHTML = html;
+      log.prepend(entry);
+    }
+
+    function toggleSimulation() {
+      isRunning = !isRunning;
+      const playIcon = document.getElementById('play-icon');
+      const playLabel = document.getElementById('play-label');
+      const btnPlay = document.getElementById('btn-play');
+
+      if (isRunning) {
+        playIcon.innerText = '⏸';
+        playLabel.innerText = 'Pause';
+        btnPlay.className = 'flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white transition-all shadow-md shadow-amber-900/40 cursor-pointer';
+        // Drastically slow down the simulation to allow user to process causality step-by-step
+        simInterval = setInterval(stepSimulation, 2000);
+      } else {
+        playIcon.innerText = '▶';
+        playLabel.innerText = 'Auto-Run';
+        btnPlay.className = 'flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition-all shadow-md shadow-indigo-900/40 cursor-pointer';
+        clearInterval(simInterval);
+      }
+    }
+
+    async function resetSimulation() {
+      if (isRunning) toggleSimulation();
+      currentTick = 0;
+      fallbackEngine.tick = 0;
+      fallbackEngine.w = [150.0, 120.0, 75.0, 45.0];
+      fallbackEngine.trust = [0.85, 0.75, 0.65, 0.55];
+      fallbackEngine.grievance = [0.05, 0.13, 0.21, 0.29];
+      fallbackEngine.compliance = [0.99, 0.99, 0.99, 0.99];
+
+      clearCausalityLog();
+
+      try {
+        await fetch('http://127.0.0.1:8002/api/simulation/reset', { method: 'POST' });
+      } catch (e) {}
+
+      stepSimulation();
+    }
+
+    function openGuideModal() {
+      document.getElementById('guideModal').classList.remove('hidden');
+    }
+    function closeGuideModal() {
+      document.getElementById('guideModal').classList.add('hidden');
+    }
+
+    // Initialize on load
+    window.addEventListener('DOMContentLoaded', () => {
+      initThree();
+      stepSimulation();
+    });
+  </script>
+</body>
+</html>

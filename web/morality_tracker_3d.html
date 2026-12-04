@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Axiomatic Morality Tree - 3D Explorer</title>
+  <style>
+    body { margin: 0; overflow: hidden; background-color: #020617; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    #info {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      color: #e2e8f0;
+      pointer-events: none;
+      z-index: 10;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+    }
+    h1 { margin: 0; font-size: 28px; color: #38bdf8; }
+    p { margin: 5px 0 0; font-size: 16px; color: #94a3b8; }
+    
+    /* Floating tooltip */
+    #tooltip {
+      position: absolute;
+      background: rgba(15, 23, 42, 0.9);
+      border: 2px solid #38bdf8;
+      border-radius: 8px;
+      padding: 10px;
+      color: white;
+      font-size: 14px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.1s;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+      transform: translate(-50%, -100%);
+      margin-top: -15px;
+      z-index: 20;
+    }
+    #tooltip h3 { margin: 0 0 5px 0; color: #fbbf24; font-size: 16px; }
+    #reset-view-btn {
+      position: absolute;
+      top: 15px;
+      right: 15px;
+      background: rgba(15, 23, 42, 0.85);
+      color: #38bdf8;
+      border: 1.5px solid #38bdf8;
+      border-radius: 20px;
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(4px);
+    }
+    #reset-view-btn:hover {
+      background: #38bdf8;
+      color: #020617;
+      transform: scale(1.05);
+    }
+  </style>
+
+  <!-- Load 3D Force Graph and Three.js dependencies -->
+  <script src="https://unpkg.com/three@0.147.0/build/three.min.js"></script>
+  <script src="https://unpkg.com/three-spritetext@1.8.2/dist/three-spritetext.min.js"></script>
+  <script src="https://unpkg.com/3d-force-graph@1.73.3/dist/3d-force-graph.min.js"></script>
+</head>
+<body>
+  <button id="reset-view-btn" onclick="window.resetDefaultView ? window.resetDefaultView() : null" title="Revert to Default View">
+    <span>🔄</span>
+    <span>Default View</span>
+  </button>
+
+  <div id="info">
+    <h1>🌌 Axiomatic Morality Tree (3D)</h1>
+    <p>Drag to spin • Scroll to zoom • Click an axiom to open side panel</p>
+  </div>
+  
+  <div id="tooltip">
+    <h3 id="tt-title"></h3>
+    <span id="tt-id" style="color:#94a3b8; font-size:12px;"></span>
+  </div>
+
+  <div id="3d-graph"></div>
+
+  <script>
+    const gData = {"nodes": [{"id": "P1_HARM", "name": "Non-Harm & Suffering", "group": "Root", "size": 10, "color": "#f59e0b"}, {"id": "P2_AGENCY", "name": "Agency & Consent", "group": "Root", "size": 10, "color": "#f59e0b"}, {"id": "P3_EQUITY", "name": "Equal Weight & Fairness", "group": "Root", "size": 10, "color": "#f59e0b"}, {"id": "A1", "name": "Existence of Suffering", "group": "Trunk", "size": 8, "color": "#22c55e"}, {"id": "A2", "name": "Reciprocal Fairness", "group": "Trunk", "size": 8, "color": "#22c55e"}, {"id": "A3", "name": "Empirical Truth & Reason", "group": "Trunk", "size": 8, "color": "#22c55e"}, {"id": "A4", "name": "Epistemic Humility", "group": "Trunk", "size": 8, "color": "#22c55e"}, {"id": "A5", "name": "Finite Resources & Stewardship", "group": "Trunk", "size": 8, "color": "#22c55e"}, {"id": "A6", "name": "Intergenerational Care", "group": "Trunk", "size": 8, "color": "#22c55e"}, {"id": "B1", "name": "Bodily Inviolability", "group": "Branch", "size": 6, "color": "#3b82f6"}, {"id": "B2", "name": "Procedural Justice", "group": "Branch", "size": 6, "color": "#3b82f6"}, {"id": "B3", "name": "Expressive & Thought Liberty", "group": "Branch", "size": 6, "color": "#3b82f6"}, {"id": "B4", "name": "Transparent Reasoning", "group": "Branch", "size": 6, "color": "#3b82f6"}, {"id": "B5", "name": "Fair Distribution", "group": "Branch", "size": 6, "color": "#3b82f6"}, {"id": "B6", "name": "Ecological Stewardship", "group": "Branch", "size": 6, "color": "#3b82f6"}, {"id": "C1", "name": "Universal Healthcare & Basic Needs", "group": "Leaf", "size": 4, "color": "#ec4899"}, {"id": "C2", "name": "Rule of Law & Non-Arbitrariness", "group": "Leaf", "size": 4, "color": "#ec4899"}, {"id": "C3", "name": "Privacy & Informational Autonomy", "group": "Leaf", "size": 4, "color": "#ec4899"}, {"id": "C4", "name": "Freedom of Press & Public Scrutiny", "group": "Leaf", "size": 4, "color": "#ec4899"}, {"id": "C5", "name": "Public Trust & Anti-Monopoly", "group": "Leaf", "size": 4, "color": "#ec4899"}, {"id": "C6", "name": "Regenerative Economy & Circular Commons", "group": "Leaf", "size": 4, "color": "#ec4899"}, {"id": "D1", "name": "Proportionality in Governance", "group": "Leaf", "size": 4, "color": "#ec4899"}, {"id": "D2", "name": "Consent & Data Autonomy", "group": "Leaf", "size": 4, "color": "#ec4899"}, {"id": "D3", "name": "Judicial Independence", "group": "Leaf", "size": 4, "color": "#ec4899"}, {"id": "D4", "name": "Institutional Transparency", "group": "Leaf", "size": 4, "color": "#ec4899"}, {"id": "D5", "name": "Progressive Distribution & Anti-Corruption", "group": "Leaf", "size": 4, "color": "#ec4899"}, {"id": "D6", "name": "Climate Resilient Infrastructure", "group": "Leaf", "size": 4, "color": "#ec4899"}, {"id": "E1", "name": "State Security vs Privacy", "group": "Leaf", "size": 4, "color": "#ec4899"}, {"id": "E2", "name": "Triage in Resource Allocation", "group": "Leaf", "size": 4, "color": "#ec4899"}, {"id": "E3", "name": "Whistleblowing vs Organizational Loyalty", "group": "Leaf", "size": 4, "color": "#ec4899"}, {"id": "E4", "name": "Algorithmic Bias & Automated Justice", "group": "Leaf", "size": 4, "color": "#ec4899"}, {"id": "E5", "name": "Degrowth vs Boundless Expansion", "group": "Leaf", "size": 4, "color": "#ec4899"}, {"id": "E6", "name": "Intergenerational Climate Debt", "group": "Leaf", "size": 4, "color": "#ec4899"}, {"id": "E7", "name": "Cognitive Liberty vs Algorithmic Manipulation", "group": "Leaf", "size": 4, "color": "#ec4899"}], "links": [{"source": "P1_HARM", "target": "A1"}, {"source": "P1_HARM", "target": "A2"}, {"source": "P3_EQUITY", "target": "A2"}, {"source": "P3_EQUITY", "target": "A3"}, {"source": "P2_AGENCY", "target": "A4"}, {"source": "P1_HARM", "target": "A5"}, {"source": "P3_EQUITY", "target": "A6"}, {"source": "P1_HARM", "target": "A6"}, {"source": "A1", "target": "B1"}, {"source": "A4", "target": "B1"}, {"source": "A2", "target": "B2"}, {"source": "A3", "target": "B2"}, {"source": "A3", "target": "B3"}, {"source": "A4", "target": "B3"}, {"source": "A3", "target": "B4"}, {"source": "A4", "target": "B4"}, {"source": "A2", "target": "B5"}, {"source": "A5", "target": "B5"}, {"source": "A5", "target": "B6"}, {"source": "A6", "target": "B6"}, {"source": "B1", "target": "C1"}, {"source": "B5", "target": "C1"}, {"source": "B2", "target": "C2"}, {"source": "B1", "target": "C2"}, {"source": "B1", "target": "C3"}, {"source": "B3", "target": "C3"}, {"source": "B3", "target": "C4"}, {"source": "B4", "target": "C4"}, {"source": "B4", "target": "C5"}, {"source": "B5", "target": "C5"}, {"source": "B5", "target": "C6"}, {"source": "B6", "target": "C6"}, {"source": "C1", "target": "D1"}, {"source": "C2", "target": "D1"}, {"source": "C2", "target": "D2"}, {"source": "C3", "target": "D2"}, {"source": "C2", "target": "D3"}, {"source": "C4", "target": "D3"}, {"source": "C4", "target": "D4"}, {"source": "C5", "target": "D4"}, {"source": "C5", "target": "D5"}, {"source": "C6", "target": "D5"}, {"source": "C6", "target": "D6"}, {"source": "C1", "target": "D6"}, {"source": "D1", "target": "E1"}, {"source": "D2", "target": "E1"}, {"source": "D1", "target": "E2"}, {"source": "D5", "target": "E2"}, {"source": "D3", "target": "E3"}, {"source": "D4", "target": "E3"}, {"source": "D2", "target": "E4"}, {"source": "D3", "target": "E4"}, {"source": "D5", "target": "E5"}, {"source": "D6", "target": "E5"}, {"source": "D6", "target": "E6"}, {"source": "D5", "target": "E6"}, {"source": "D2", "target": "E7"}, {"source": "D4", "target": "E7"}]};
+
+    const tooltip = document.getElementById('tooltip');
+    const ttTitle = document.getElementById('tt-title');
+    const ttId = document.getElementById('tt-id');
+
+    try {
+      const Graph = ForceGraph3D()
+        (document.getElementById('3d-graph'))
+          .graphData(gData)
+          .backgroundColor('#020617')
+          .nodeRelSize(4)
+          .nodeVal(node => node.size)
+          .nodeColor(node => node.color)
+          .nodeLabel(node => '') 
+          .onNodeHover(node => {
+            document.body.style.cursor = node ? 'pointer' : null;
+            if (node) {
+              tooltip.style.opacity = 1;
+              ttTitle.textContent = node.name;
+              ttTitle.style.color = node.color;
+              ttId.textContent = node.id;
+            } else {
+              tooltip.style.opacity = 0;
+            }
+          })
+          .onNodeClick(node => {
+            // Camera fly
+            const distance = 80;
+            const distRatio = 1 + distance/Math.hypot(node.x, node.y, node.z);
+            const newPos = node.x || node.y || node.z
+              ? { x: node.x * distRatio, y: node.y * distRatio, z: node.z * distRatio }
+              : { x: 0, y: 0, z: distance };
+              
+            Graph.cameraPosition(newPos, node, 1000);
+
+            // Post message to parent App.tsx to select node and open side panel
+            window.parent.postMessage({ type: 'SELECT_NODE', nodeId: node.id }, '*');
+          })
+          .onBackgroundClick(() => {
+            Graph.cameraPosition({ x: 0, y: 0, z: 250 }, { x: 0, y: 0, z: 0 }, 1500);
+          })
+          .linkWidth(1)
+          .linkOpacity(0.3)
+          .linkColor(() => '#64748b')
+          // Arrange in a dag (directed acyclic graph) top-down
+          .dagMode('td')
+          .dagLevelDistance(60)
+          .nodeThreeObjectExtend(true)
+          .nodeThreeObject(node => {
+            try {
+              const sprite = new SpriteText(node.name);
+              sprite.color = 'white';
+              sprite.textHeight = 3;
+              sprite.borderWidth = 1;
+              sprite.borderColor = 'rgba(0,0,0,0.5)';
+              sprite.backgroundColor = 'rgba(0,0,0,0.3)';
+              sprite.borderRadius = 4;
+              sprite.padding = 2;
+              sprite.position.set(0, - (node.size + 5), 0);
+              return sprite;
+            } catch (e) {
+              return null;
+            }
+          });
+
+      window.resetDefaultView = function() {
+        Graph.cameraPosition({ x: 0, y: -20, z: 300 }, { x: 0, y: 0, z: 0 }, 1500);
+      };
+
+      window.addEventListener('message', (e) => {
+        if (e.data?.type === 'RESET_VIEW') {
+          window.resetDefaultView();
+        }
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        tooltip.style.left = e.pageX + 'px';
+        tooltip.style.top = e.pageY + 'px';
+      });
+
+      window.addEventListener('resize', () => {
+        Graph.width(window.innerWidth);
+        Graph.height(window.innerHeight);
+      });
+
+      setTimeout(() => {
+        window.resetDefaultView();
+      }, 500);
+
+    } catch (err) {
+      console.error(err);
+    }
+  </script>
+</body>
+</html>

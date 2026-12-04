@@ -7,6 +7,7 @@
     "dev": "vite",
     "dev:worker": "wrangler dev",
     "build": "tsc && vite build",
+    "build:cloud": "tsc && vite build --mode cloud",
     "preview": "vite preview",
     "test": "vitest run"
   },

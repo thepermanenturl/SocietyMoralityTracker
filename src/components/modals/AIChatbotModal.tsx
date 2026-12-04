@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useMoralityStore } from '../../store/useMoralityStore';
-import { X, Send, Bot, User, Sparkles, Loader2, Layers, Trash2, BrainCircuit, Copy, Check, Star } from 'lucide-react';
+import { X, Send, Bot, User, Sparkles, Loader2, Layers, Trash2, BrainCircuit, Copy, Check, Star, Sprout, Trophy, Zap } from 'lucide-react';
 import axios from 'axios';
 import { CONFIG } from '../../config';
 import { SocraticMessageRenderer } from '../chat/SocraticMessageRenderer';
+import { cleanCardTitle, getStanceQuickReplyChips } from '../../utils/newsFormatting';
+import { useSocratesChat, getBrainBaseUrl } from '../../hooks/useSocratesChat';
 
 interface Message {
   id: string;
@@ -32,17 +34,47 @@ export const AIChatbotModal: React.FC = () => {
     userPoliticalIdentity,
     abTestPersona,
     selectedNewsItem,
+    stanceType,
     convictionScore,
-    setConvictionScore
+    setConvictionScore,
+    audienceMode,
+    incrementDialecticalChat,
+    setDialecticalConvictionReviewed,
+    pendingAutoSend,
+    triggerAutoSendInquiry
   } = useMoralityStore();
 
   const messages = chatMessages;
   const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [isConnected, setIsConnected] = useState<boolean>(true);
-  const [activeModelName, setActiveModelName] = useState<string>('Gemini 2.5 Flash');
+  const {
+    sendMessage,
+    loading,
+    error,
+    clearError,
+    activeModelName,
+    setActiveModelName,
+    isConnected,
+    setIsConnected
+  } = useSocratesChat({ fallbackSessionId: 'socrates-session', defaultExpert: true });
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [showStatusToast, setShowStatusToast] = useState(false);
+  const [statusToastMsg, setStatusToastMsg] = useState('');
+  const prevConnectedRef = useRef<boolean | null>(null);
+
+  useEffect(() => {
+    if (prevConnectedRef.current !== null && prevConnectedRef.current !== isConnected) {
+      setStatusToastMsg(
+        isConnected
+          ? (audienceMode === 'child' ? "Goodness Guide connected & online!" : "Socrates AI Core connected & online.")
+          : "Socrates AI Core offline. Reconnecting..."
+      );
+      setShowStatusToast(true);
+      const timer = setTimeout(() => setShowStatusToast(false), 4000);
+      return () => clearTimeout(timer);
+    }
+    prevConnectedRef.current = isConnected;
+  }, [isConnected, audienceMode]);
 
   const handleCopy = async (id: string, text: string) => {
     try {
@@ -58,20 +90,15 @@ export const AIChatbotModal: React.FC = () => {
   useEffect(() => {
     const checkConnection = async () => {
       try {
-        const savedSettings = localStorage.getItem('morality_agent_connection_settings_v1');
-        let parsedSettings: any = null;
-        if (savedSettings) {
-          try {
-            parsedSettings = JSON.parse(savedSettings);
-          } catch (e) {}
-        }
-        const baseUrl = parsedSettings?.localPortConfig?.url && parsedSettings.mode === 'local_port' ? parsedSettings.localPortConfig.url : '';
+        const baseUrl = getBrainBaseUrl();
         const endpoint = baseUrl ? `${baseUrl.replace(/\/$/, '')}/api/health` : '/api/health';
-        const res = await axios.get(endpoint, { timeout: 2500 });
+        const res = await axios.get(endpoint, { timeout: 3500 });
         setIsConnected(res.status === 200);
         if (res.data?.model) {
           setActiveModelName(res.data.model);
-        } else if (endpoint.includes('8000') || parsedSettings?.mode === 'local_port') {
+        } else if (res.data?.models_loaded?.includes('expert_7b')) {
+          setActiveModelName('Local Qwen / Socrates 7B');
+        } else if (endpoint.includes('8000') || !baseUrl) {
           setActiveModelName('Local Qwen 1.5B (Zero-Credit)');
         } else {
           setActiveModelName('Gemini 2.5 Flash');
@@ -100,23 +127,12 @@ export const AIChatbotModal: React.FC = () => {
     }
   }, [chatInputPrompt]);
 
-  const getBaseUrl = () => {
-    const savedSettings = localStorage.getItem('morality_agent_connection_settings_v1');
-    let parsedSettings: any = null;
-    if (savedSettings) {
-      try {
-        parsedSettings = JSON.parse(savedSettings);
-      } catch (e) {}
-    }
-    return (parsedSettings?.localPortConfig?.url && parsedSettings.mode === 'local_port') 
-      ? parsedSettings.localPortConfig.url.replace(/\/$/, '') 
-      : (CONFIG.BRAIN_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
-  };
 
   const handleRateConviction = async (score: number) => {
     setConvictionScore(score);
+    setDialecticalConvictionReviewed(true);
     try {
-      const baseUrl = getBaseUrl();
+      const baseUrl = getBrainBaseUrl();
       await axios.post(`${baseUrl}/api/sessions/${sessionUUID}/terminate`, {
         human_score: score,
         target_news_id: selectedNewsItem?.id || 'news-general',
@@ -132,7 +148,7 @@ export const AIChatbotModal: React.FC = () => {
   useEffect(() => {
     const sendTerminationBeacon = () => {
       try {
-        const baseUrl = getBaseUrl();
+        const baseUrl = getBrainBaseUrl();
         const url = `${baseUrl}/api/sessions/${sessionUUID}/terminate`;
         const data = JSON.stringify({
           human_score: convictionScore,
@@ -166,6 +182,20 @@ export const AIChatbotModal: React.FC = () => {
     return () => clearTimeout(timer);
   }, [chatMessages, loading]);
 
+  // Automatically execute and dispatch inquiries triggered from actions
+  useEffect(() => {
+    if (pendingAutoSend) {
+      const inquiry = pendingAutoSend;
+      triggerAutoSendInquiry(null);
+      setInput('');
+      setChatInputPrompt('');
+      sendMessage(inquiry.prompt, inquiry.customSystemPrompt, inquiry.inquiryCard).catch((err: any) => {
+        console.error('Auto-inquiry failed:', err);
+      });
+      incrementDialecticalChat();
+    }
+  }, [pendingAutoSend, sendMessage, triggerAutoSendInquiry, incrementDialecticalChat, setChatInputPrompt]);
+
   if (!isChatOpen) return null;
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -180,99 +210,46 @@ export const AIChatbotModal: React.FC = () => {
     if (!input.trim() || loading) return;
 
     const userMsgText = input.trim();
-    const userMsg = {
-      id: Date.now().toString(),
-      sender: 'user' as const,
-      text: userMsgText,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    };
-
-    addChatMessage(userMsg);
     setInput('');
     setChatInputPrompt('');
-    setLoading(true);
 
     try {
-      const savedSettings = localStorage.getItem('morality_agent_connection_settings_v1');
-      let parsedSettings: any = null;
-      if (savedSettings) {
-        try {
-          parsedSettings = JSON.parse(savedSettings);
-        } catch (e) {}
-      }
-      const baseUrl = (parsedSettings?.localPortConfig?.url && parsedSettings.mode === 'local_port') 
-        ? parsedSettings.localPortConfig.url 
-        : CONFIG.BRAIN_API_URL;
-
-      const payload = {
-        prompt: userMsgText,
-        session_id: sessionUUID || 'socrates-session',
-        context_node: selectedNode ? selectedNode.id : undefined,
-        use_expert: true,
-        personality: abTestPersona || 'unified',
-        political_identity: userPoliticalIdentity || 'apolitical',
-        target_news_id: selectedNewsItem?.id || undefined
-      };
-
-      const endpoint = baseUrl ? `${baseUrl.replace(/\/$/, '')}/api/chat` : '/api/chat';
-      const res = await axios.post(endpoint, payload, { timeout: 45000 });
-      const botResponseText = res.data?.reply || res.data?.response || res.data?.text || res.data?.error;
-
-      if (!botResponseText) {
-        throw new Error("No response generated from AI reflection service.");
-      }
-
-      if (res.data?.model) {
-        setActiveModelName(res.data.model);
-      }
-
-      if (res.data?.matched_node_ids && res.data.matched_node_ids.length > 0) {
-        setAiMatchedNodeIds(res.data.matched_node_ids);
-        setHighlightRationale({
-          title: `Socrates Vector Retrieval Context`,
-          icon: '💬',
-          body: `Grounded in vector-matched nodes: ${res.data.matched_node_ids.join(', ')}`,
-          nodeIds: res.data.matched_node_ids
-        });
-      }
-
-      const botMsg = {
-        id: (Date.now() + 1).toString(),
-        sender: 'bot' as const,
-        text: botResponseText,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      };
-      addChatMessage(botMsg);
-      setIsConnected(true);
-    } catch (e: any) {
-      console.error("AI call failed:", e);
-      setIsConnected(false);
-      const errDetails = e.response?.data?.error || e.message || 'Connection timeout or offline';
-      const errorMsg = {
-        id: (Date.now() + 1).toString(),
-        sender: 'bot' as const,
-        text: `⚠️ [Socrates Offline / Error]: ${errDetails}\n\nPlease verify network connection or Gemini API key settings.`,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      };
-      addChatMessage(errorMsg);
-    } finally {
-      setLoading(false);
+      await sendMessage(userMsgText);
+      incrementDialecticalChat();
+    } catch (err) {
+      console.error("AI call failed:", err);
     }
   };
+
+  const quickReplyChips = audienceMode === 'child'
+    ? []
+    : selectedNewsItem 
+    ? getStanceQuickReplyChips(selectedNewsItem, userPoliticalIdentity, stanceType)
+    : selectedNode
+    ? [
+        `What are the practical real-world limits of [${selectedNode.id}]?`,
+        `How does [${selectedNode.id}] balance against competing collective needs?`,
+        `Give a concrete governance dilemma where [${selectedNode.id}] was tested.`
+      ]
+    : [
+        "Walk me through the causal mechanisms of policy execution.",
+        "What foundational moral axioms (A1-A6, E1-E12) are in tension here?",
+        "How do we balance individual agency with collective societal security?"
+      ];
 
   return (
     <aside className={`fixed top-16 left-0 w-full max-w-full sm:w-[440px] h-[calc(100vh-64px)] ${isDarkMode ? 'bg-stone-900/95 border-amber-900/40 text-stone-100' : 'bg-[#f0ece4]/95 border-orange-900/25 text-stone-900'} backdrop-blur-xl border-r z-50 flex flex-col shadow-2xl transition-all duration-300`}>
       {/* Header */}
       <div className="p-4 border-b border-amber-900/30 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="p-1.5 bg-amber-950/80 border border-amber-800 rounded-lg text-amber-400 relative">
-            <Bot className="w-5 h-5" />
+          <div className={`p-1.5 ${audienceMode === 'child' ? 'bg-emerald-950/80 border-emerald-800 text-emerald-400' : 'bg-amber-950/80 border-amber-800 text-amber-400'} border rounded-lg relative`}>
+            {audienceMode === 'child' ? <Sprout className="w-5 h-5" /> : <Bot className="w-5 h-5" />}
           </div>
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-extrabold text-white flex items-center gap-1.5 font-serif-axiom">
-                <span>Socrates AI Agent</span>
-                <Sparkles className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+                <span>{audienceMode === 'child' ? "Goodness Guide (Kid's Mentor)" : "Socrates AI Agent"}</span>
+                <Sparkles className={`w-3.5 h-3.5 ${audienceMode === 'child' ? 'text-emerald-400' : 'text-amber-400'} animate-pulse`} />
               </h2>
               {/* Agent Connection Status Light */}
               <span className="flex items-center gap-1 bg-stone-950 px-2 py-0.5 rounded-full border border-amber-900/40 text-[10px] font-bold">
@@ -282,10 +259,11 @@ export const AIChatbotModal: React.FC = () => {
                 </span>
               </span>
             </div>
-            <p className="text-[10px] text-amber-400 font-semibold">{activeModelName} • Socratic Reasoning</p>
+            <p className={`text-[10px] ${audienceMode === 'child' ? 'text-emerald-400' : 'text-amber-400'} font-semibold`}>
+              {audienceMode === 'child' ? 'Gentle & Simple Words • Kid-Friendly Values' : `${activeModelName} • Dialectical Guide & Moral Reframing`}
+            </p>
           </div>
         </div>
-
         <button
           onClick={() => toggleChat(false)}
           className="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 transition-colors"
@@ -294,6 +272,35 @@ export const AIChatbotModal: React.FC = () => {
           <X className="w-5 h-5" />
         </button>
       </div>
+
+      {/* Adult Dialectical Exploration Challenge Banner */}
+      {stanceType && selectedNewsItem && audienceMode !== 'child' && (
+        <div className={`px-4 py-2.5 text-xs flex items-center justify-between border-b ${
+          stanceType === 'proud'
+            ? 'bg-amber-950/40 border-amber-800/60 text-amber-200'
+            : 'bg-rose-950/40 border-rose-800/60 text-rose-200'
+        }`}>
+          <div className="flex items-center gap-2 truncate mr-2">
+            {stanceType === 'proud' ? (
+              <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
+            ) : (
+              <Zap className="w-4 h-4 text-rose-400 shrink-0" />
+            )}
+            <span className="text-[11px] font-bold truncate">
+              {stanceType === 'proud' 
+                ? `Dialectical Exploration: Examining causal mechanisms & trade-offs in "${cleanCardTitle(selectedNewsItem.title)}"`
+                : `Dialectical Exploration: Examining ground realities & moral stakes in "${cleanCardTitle(selectedNewsItem.title)}"`}
+            </span>
+          </div>
+          <span className={`text-[9px] font-mono font-bold uppercase px-2 py-0.5 rounded border shrink-0 ${
+            stanceType === 'proud'
+              ? 'bg-amber-900/80 border-amber-600/80 text-amber-200'
+              : 'bg-rose-900/80 border-rose-600/80 text-rose-200'
+          }`}>
+            {stanceType === 'proud' ? 'Examining Trade-Offs' : 'Examining Moral Stakes'}
+          </span>
+        </div>
+      )}
 
       {/* Selected Node Context Chip */}
       {selectedNode && (
@@ -363,8 +370,8 @@ export const AIChatbotModal: React.FC = () => {
               className={`flex gap-3 ${m.sender === 'user' ? 'justify-end' : 'justify-start'}`}
             >
               {m.sender === 'bot' && (
-                <div className="w-7 h-7 rounded-lg bg-amber-950/80 border border-amber-800 flex items-center justify-center text-amber-400 shrink-0 mt-1">
-                  <Bot className="w-4 h-4" />
+                <div className={`w-7 h-7 rounded-lg ${audienceMode === 'child' ? 'bg-emerald-950/80 border-emerald-800 text-emerald-400' : 'bg-amber-950/80 border-amber-800 text-amber-400'} border flex items-center justify-center shrink-0 mt-1`}>
+                  {audienceMode === 'child' ? <Sprout className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
                 </div>
               )}
 
@@ -374,6 +381,8 @@ export const AIChatbotModal: React.FC = () => {
                   sender={m.sender}
                   timestamp={m.timestamp}
                   messageId={m.id}
+                  inquiryCard={m.inquiryCard}
+                  matchedNodeIds={m.matchedNodeIds}
                   showTreeButton={true}
                   showTensionMeter={true}
                   onCopy={(text) => handleCopy(m.id, text)}
@@ -389,10 +398,51 @@ export const AIChatbotModal: React.FC = () => {
           );
         })}
 
+        {audienceMode === 'child' && messages.length <= 2 && (
+          <div className="p-3 bg-emerald-950/30 border border-emerald-800/40 rounded-xl space-y-2 my-2">
+            <span className="text-[11px] font-bold text-emerald-300 flex items-center gap-1">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Questions you can ask:</span>
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                "Why should we share with others? 🍪",
+                "What does 'Do Not Hurt' mean? 🐾",
+                "How can I help a sad friend? 🤝",
+                "Why is it important to tell the truth? ✨"
+              ].map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  onClick={() => setInput(q)}
+                  className="text-[11px] bg-stone-900 hover:bg-emerald-950/60 border border-emerald-900/50 hover:border-emerald-500/70 text-emerald-200 px-2.5 py-1 rounded-lg transition-colors text-left"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {loading && (
           <div className="flex items-center gap-2 text-xs text-amber-400 bg-stone-950 border border-amber-900/40 rounded-xl p-3 w-fit">
             <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
-            <span>Socrates CoT reasoning in progress...</span>
+            <span>{audienceMode === 'child' ? "Goodness Guide is thinking..." : "Socrates CoT reasoning in progress..."}</span>
+          </div>
+        )}
+        {error && (
+          <div className="p-3 bg-rose-950/70 border border-rose-800/80 rounded-xl text-rose-200 text-xs flex items-center justify-between gap-2 shadow-sm">
+            <div className="flex items-center gap-2">
+              <span className="text-sm">⚠️</span>
+              <span>[Socrates Offline / Error]: {error}</span>
+            </div>
+            <button
+              type="button"
+              onClick={clearError}
+              className="text-stone-400 hover:text-stone-200 text-[11px] underline cursor-pointer"
+            >
+              Dismiss
+            </button>
           </div>
         )}
         <div ref={messagesEndRef} />
@@ -400,41 +450,26 @@ export const AIChatbotModal: React.FC = () => {
 
       {/* Footer Form with Multiline Textarea + Shift+Enter Support */}
       <form onSubmit={handleSend} className="p-3 border-t border-amber-900/30 bg-stone-950/90 space-y-2">
-        {!isConnected && (
-          <div className="text-[11px] text-amber-400 bg-amber-950/70 px-3 py-1.5 rounded-lg border border-amber-800/80 flex items-center gap-2 font-medium">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span>Socrates AI Engine is ready for ethical dialogue.</span>
-          </div>
-        )}
-        {/* Conviction Shift Meter (A/B Persuasion Testing) */}
-        {messages.filter(m => m.sender === 'user').length >= 2 && messages.some(m => m.sender === 'bot') && (
-          <div className="bg-stone-900/90 border border-amber-900/40 rounded-xl p-2.5 flex items-center justify-between text-xs">
-            <div className="flex flex-col">
-              <span className="font-bold text-stone-200 text-[11px] flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                Did this dialogue shift or challenge your view?
-              </span>
-              <span className="text-[10px] text-stone-400">
-                1 = Unmoved / Entrenched · 5 = Perspective Significantly Shifted
-              </span>
+        {/* Transient Status Toast (Only pops up on connection status change) */}
+        {showStatusToast && (
+          <div
+            className={`text-[11px] px-3 py-1.5 rounded-lg border flex items-center justify-between gap-2 font-medium animate-in fade-in slide-in-from-bottom-2 duration-200 ${
+              isConnected
+                ? 'text-emerald-300 bg-emerald-950/80 border-emerald-800/80'
+                : 'text-rose-300 bg-rose-950/80 border-rose-800/80'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-400' : 'bg-rose-400 animate-ping'}`} />
+              <span>{statusToastMsg}</span>
             </div>
-            <div className="flex items-center gap-1">
-              {[1, 2, 3, 4, 5].map((star) => (
-                <button
-                  key={star}
-                  type="button"
-                  onClick={() => handleRateConviction(star)}
-                  className={`p-1 rounded transition-colors ${
-                    convictionScore && convictionScore >= star
-                      ? 'text-amber-400 bg-amber-950/60'
-                      : 'text-stone-500 hover:text-amber-300 hover:bg-stone-800'
-                  }`}
-                  title={`Rate conviction shift: ${star}/5`}
-                >
-                  <Star className={`w-4 h-4 ${convictionScore && convictionScore >= star ? 'fill-current' : ''}`} />
-                </button>
-              ))}
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowStatusToast(false)}
+              className="text-stone-400 hover:text-white text-xs px-1 cursor-pointer"
+            >
+              ×
+            </button>
           </div>
         )}
 
@@ -445,7 +480,13 @@ export const AIChatbotModal: React.FC = () => {
             onKeyDown={handleKeyDown}
             rows={2}
             disabled={loading}
-            placeholder="Ask Socrates... (Enter to send, Shift+Enter for new line)"
+            placeholder={
+              audienceMode === 'child'
+                ? "Ask the Goodness Guide a question... (Enter to send)"
+                : selectedNode
+                ? `Ask Socrates about [${selectedNode.id}] ${selectedNode.title}...`
+                : "Ask Socrates... (Enter to send, Shift+Enter for new line)"
+            }
             className="flex-1 rounded-xl px-3 py-2 text-xs font-medium resize-none transition-all bg-stone-900 border border-amber-900/40 text-white placeholder-stone-500 focus:outline-none focus:border-amber-500"
           />
           <button

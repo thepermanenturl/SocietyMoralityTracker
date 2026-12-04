@@ -3,13 +3,17 @@ import { CONFIG } from '../../config';
 import { useMoralityStore } from '../../store/useMoralityStore';
 import { MobileGraphCanvas } from './MobileGraphCanvas';
 import { SocraticMessageRenderer } from '../chat/SocraticMessageRenderer';
+import { useSocratesChat } from '../../hooks/useSocratesChat';
+import { getDetailedImpactProfile } from '../../data/humanImpactData';
+import { cleanCardTitle, getCombativeQuestion, buildChatInquiryPrompt } from '../../utils/newsFormatting';
 import {
   PARLIAMENTARY_BILLS,
   PARLIAMENTARY_SESSIONS,
   BILL_CATEGORIES,
   ParliamentaryBill
 } from '../../data/parliamentaryBillsData';
-import { SCHEME_DATASET, GovernmentScheme } from '../../data/schemesData';
+import { SCHEME_DATASET, GovernmentScheme } from '../../data/schemeTrackerData';
+
 import { ENRICHED_MORALITY_NODES, EnrichedMoralityNode } from '../../data/moralityNodesData';
 import { NEWS_FEED_DATA } from '../../data/newsFeedData';
 import { NewsTaskCard, TreeLens, MoralityNode } from '../../types/morality';
@@ -55,8 +59,31 @@ interface MobileViewProps {
 type FeedFilterType = 'news' | 'bills' | 'schemes' | 'all';
 
 export const MobileView: React.FC<MobileViewProps> = ({ onExit }) => {
+  const {
+    selectedNode,
+    setSelectedNode,
+    treeLens,
+    setTreeLens,
+    chatMessages,
+    addChatMessage,
+    clearChatMessages,
+    chatInputPrompt,
+    setChatInputPrompt,
+    setAiMatchedNodeIds,
+    setHighlightRationale,
+    connectionMode,
+    isDarkMode,
+    mobileActiveTab,
+    setMobileActiveTab,
+    userPoliticalIdentity,
+    abTestPersona,
+    sessionUUID,
+    setIsNewsSelectionModalOpen
+  } = useMoralityStore();
+
   // 3 Dedicated Screens: 'chat' | 'graph' | 'feed'
-  const [activeTab, setActiveTab] = useState<'chat' | 'graph' | 'feed'>('graph');
+  const activeTab = mobileActiveTab || 'feed';
+  const setActiveTab = setMobileActiveTab;
 
   // Feed State: Default to High-Impact News!
   const [feedFilter, setFeedFilter] = useState<FeedFilterType>('news');
@@ -71,27 +98,17 @@ export const MobileView: React.FC<MobileViewProps> = ({ onExit }) => {
 
   // Chat State
   const [chatInput, setChatInput] = useState<string>('');
-  const [isChatSubmitting, setIsChatSubmitting] = useState<boolean>(false);
-  const [isBackendHealthy, setIsBackendHealthy] = useState<boolean>(true);
+  const {
+    sendMessage,
+    loading: isChatSubmitting,
+    error: chatError,
+    clearError: clearChatError,
+    isConnected: isBackendHealthy,
+    setIsConnected: setIsBackendHealthy
+  } = useSocratesChat({ fallbackSessionId: 'socrates-mobile-session', defaultExpert: true });
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const nodeDetailRef = useRef<HTMLDivElement>(null);
-
-  const {
-    selectedNode,
-    setSelectedNode,
-    treeLens,
-    setTreeLens,
-    chatMessages,
-    addChatMessage,
-    clearChatMessages,
-    chatInputPrompt,
-    setChatInputPrompt,
-    setAiMatchedNodeIds,
-    setHighlightRationale,
-    connectionMode,
-    isDarkMode
-  } = useMoralityStore();
 
   // Enriched active selected node lookup
   const enrichedSelectedNode = useMemo<EnrichedMoralityNode | null>(() => {
@@ -259,84 +276,25 @@ export const MobileView: React.FC<MobileViewProps> = ({ onExit }) => {
     setActiveTab('graph');
   };
 
+  // Automatically listen to external chat inquiries (e.g. from NewsSelectionModal or News Feed cards)
+  useEffect(() => {
+    if (chatInputPrompt && chatInputPrompt.trim()) {
+      executeChatInquiry(chatInputPrompt);
+    }
+  }, [chatInputPrompt]);
+
   // Quick Chat Send or Prompt execution
   const executeChatInquiry = async (promptText: string) => {
     if (!promptText.trim() || isChatSubmitting) return;
 
     setActiveTab('chat');
-    const userMsg = {
-      id: Date.now().toString(),
-      sender: 'user' as const,
-      text: promptText.trim(),
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    };
-
-    addChatMessage(userMsg);
     setChatInput('');
     setChatInputPrompt('');
-    setIsChatSubmitting(true);
 
     try {
-      const savedSettings = localStorage.getItem('morality_agent_connection_settings_v1');
-      let parsedSettings: any = null;
-      if (savedSettings) {
-        try {
-          parsedSettings = JSON.parse(savedSettings);
-        } catch (err) {}
-      }
-      const baseUrl =
-        parsedSettings?.localPortConfig?.url && parsedSettings.mode === 'local_port'
-          ? parsedSettings.localPortConfig.url
-          : CONFIG.BRAIN_API_URL;
-
-      const payload = {
-        prompt: promptText.trim(),
-        session_id: 'socrates-mobile-session',
-        context_node: selectedNode ? selectedNode.id : undefined,
-        use_expert: true
-      };
-
-      const endpoint = baseUrl ? `${baseUrl.replace(/\/$/, '')}/api/chat` : '/api/chat';
-      const res = await axios.post(endpoint, payload, { timeout: 45000 });
-      const botResponseText =
-        res.data?.reply || res.data?.response || res.data?.text || res.data?.error;
-
-      if (!botResponseText) {
-        throw new Error('No response received from Socratic Agent.');
-      }
-
-      if (res.data?.matched_node_ids && res.data.matched_node_ids.length > 0) {
-        setAiMatchedNodeIds(res.data.matched_node_ids);
-        setHighlightRationale({
-          title: `Socrates Grounded Retrieval`,
-          icon: '💬',
-          body: `Grounded in vector-matched nodes: ${res.data.matched_node_ids.join(', ')}`,
-          nodeIds: res.data.matched_node_ids
-        });
-      }
-
-      const botMsg = {
-        id: (Date.now() + 1).toString(),
-        sender: 'bot' as const,
-        text: botResponseText,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      };
-      addChatMessage(botMsg);
-      setIsBackendHealthy(true);
-    } catch (err: any) {
+      await sendMessage(promptText.trim());
+    } catch (err) {
       console.error('AI Chat Error:', err);
-      setIsBackendHealthy(false);
-      const errDetails =
-        err.response?.data?.error || err.message || 'Connection timeout or agent offline';
-      const errorMsg = {
-        id: (Date.now() + 1).toString(),
-        sender: 'bot' as const,
-        text: `⚠️ [Socrates Offline / Error]: ${errDetails}\n\nPlease check your internet connection or Gemini API settings.`,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      };
-      addChatMessage(errorMsg);
-    } finally {
-      setIsChatSubmitting(false);
     }
   };
 
@@ -379,9 +337,36 @@ export const MobileView: React.FC<MobileViewProps> = ({ onExit }) => {
       );
     });
 
-    // 3. News Feed
-    const newsPool = liveNews.length > 0 ? liveNews : NEWS_FEED_DATA;
-    const news = newsPool.filter((n) => {
+    // 3. News Feed (Enriched with Human Impact Profiles and sorted by Cognitive Dissonance)
+    const rawNewsPool = liveNews.length > 0 ? liveNews : NEWS_FEED_DATA;
+    const enrichedNewsPool = rawNewsPool.map((item) => {
+      const detailed = getDetailedImpactProfile(item.id, item.title);
+      const highest_dissonance_for = detailed?.highest_dissonance_for || 'apolitical';
+      const dissonance_score = detailed?.dissonance_score || 75;
+      const apathy_disruption_index = detailed?.apathy_disruption_index || 80;
+      return {
+        ...item,
+        human_impact_profile: detailed || item.human_impact_profile,
+        highest_dissonance_for,
+        dissonance_score,
+        apathy_disruption_index
+      };
+    });
+
+    const sortedNews = enrichedNewsPool.sort((a, b) => {
+      if (!userPoliticalIdentity) return 0;
+      const getScore = (item: any) => {
+        if (userPoliticalIdentity === 'apolitical') {
+          return item.apathy_disruption_index || 40;
+        }
+        const targetMatch = item.highest_dissonance_for === userPoliticalIdentity;
+        const base = item.dissonance_score || 50;
+        return targetMatch ? base + 50 : base;
+      };
+      return getScore(b) - getScore(a);
+    });
+
+    const news = sortedNews.filter((n) => {
       if (feedFilter !== 'all' && feedFilter !== 'news') return false;
       if (!q) return true;
       return (
@@ -393,7 +378,7 @@ export const MobileView: React.FC<MobileViewProps> = ({ onExit }) => {
     });
 
     return { bills, schemes, news, totalCount: bills.length + schemes.length + news.length };
-  }, [feedFilter, searchQuery, liveNews]);
+  }, [feedFilter, searchQuery, liveNews, userPoliticalIdentity]);
 
   // Status Badge Helper for Bills
   const getBillStatusBadge = (status: string) => {
@@ -472,10 +457,22 @@ export const MobileView: React.FC<MobileViewProps> = ({ onExit }) => {
           </div>
         </div>
 
-        {/* Status Indicators & Reset / Exit */}
+        {/* Status Indicators, Tribe Calibrator & Reset / Exit */}
         <div className="flex items-center gap-1.5">
+          {/* Active Tribe Caricature Button */}
+          <button
+            onClick={() => setIsNewsSelectionModalOpen(true)}
+            className="px-2 py-0.5 rounded-full bg-amber-950/80 hover:bg-amber-900/90 text-amber-300 border border-amber-800/90 text-[10px] font-extrabold flex items-center gap-1 shadow-sm transition-all active:scale-95 cursor-pointer"
+            title="Calibrate Political Lens & Dissonant News"
+          >
+            <Compass className="w-2.5 h-2.5 text-amber-400" />
+            <span className="truncate max-w-[80px]">
+              {userPoliticalIdentity === 'conservative' ? 'Andhbhakt' : userPoliticalIdentity === 'liberal' ? 'Liberal Coward' : 'Apolitical Ostrich'}
+            </span>
+          </button>
+
           <div
-            className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+            className={`flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold border ${
               isBackendHealthy
                 ? 'bg-emerald-950/80 text-emerald-300 border-emerald-800'
                 : 'bg-rose-950/80 text-rose-300 border-rose-800'
@@ -616,6 +613,23 @@ export const MobileView: React.FC<MobileViewProps> = ({ onExit }) => {
                   <span className="text-xs text-amber-300 font-semibold animate-pulse">
                     Socrates is deducing axiomatic derivations...
                   </span>
+                </div>
+              )}
+
+              {/* Explicit Chat Error Banner */}
+              {chatError && (
+                <div className="p-3 bg-rose-950/80 border border-rose-800/90 rounded-2xl text-rose-200 text-xs flex items-center justify-between gap-2 shadow-sm max-w-[92%]">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm">⚠️</span>
+                    <span>[Socrates Offline / Error]: {chatError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={clearChatError}
+                    className="text-stone-400 hover:text-stone-200 text-[11px] underline cursor-pointer"
+                  >
+                    Dismiss
+                  </button>
                 </div>
               )}
 
@@ -972,27 +986,73 @@ export const MobileView: React.FC<MobileViewProps> = ({ onExit }) => {
               {/* 1. Live High-Impact News Feed */}
               {filteredFeedData.news.map((newsItem) => {
                 const isExpanded = expandedNewsId === newsItem.id;
+                const combativeQ = getCombativeQuestion(newsItem);
+                const displayTitle = cleanCardTitle(newsItem.title);
                 return (
                   <div
                     key={newsItem.id}
-                    className="p-3 rounded-2xl bg-stone-900/90 border border-purple-900/40 hover:border-purple-700/60 shadow-md space-y-2 transition-all"
+                    className="p-3.5 rounded-2xl bg-stone-900/90 border border-amber-900/40 hover:border-amber-700/60 shadow-md space-y-2.5 transition-all"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="flex items-center gap-1.5 mb-1">
-                          <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-purple-950 text-purple-400 border border-purple-800">
-                            {newsItem.category || 'Live News'}
+                        <div className="flex items-center gap-1.5 mb-1 flex-wrap">
+                          <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-950 text-amber-400 border border-amber-800">
+                            {newsItem.category || 'National Issue'}
                           </span>
                           <span className="text-[9px] text-stone-400 font-mono">{newsItem.date}</span>
+                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full border bg-amber-950/80 text-amber-300 border-amber-800/80 flex items-center gap-1">
+                            <Flame className="w-2.5 h-2.5 text-amber-400" />
+                            <span>
+                              {newsItem.highest_dissonance_for === userPoliticalIdentity
+                                ? `⚡ ${newsItem.dissonance_score}% Dissonance`
+                                : `⚡ ${newsItem.apathy_disruption_index || 75}% Disruption`}
+                            </span>
+                          </span>
                         </div>
                         <h4 className="text-xs font-extrabold text-stone-100 leading-snug">
-                          {newsItem.title}
+                          {displayTitle}
                         </h4>
                         <p className="text-[10px] text-stone-400">{newsItem.newsPublisher}</p>
                       </div>
                     </div>
 
+                    {/* Combative Inquiry Core Callout */}
+                    <p className="text-[11px] text-amber-200/90 font-medium bg-stone-950/80 p-2.5 rounded-xl border border-amber-900/40 leading-relaxed">
+                      <span className="text-amber-400 font-bold">Core Inquiry: </span>"{combativeQ}"
+                    </p>
+
                     <p className="text-xs text-stone-300 leading-relaxed">{newsItem.summary}</p>
+
+                    {/* Actuarial Valuation & Human Cost Banner */}
+                    {newsItem.human_impact_profile && (
+                      <div className="p-2.5 rounded-xl bg-stone-950/90 border border-stone-800 space-y-1">
+                        <div className="flex items-center justify-between text-[10px] font-bold">
+                          <span className="text-rose-400">Assigned Valuation:</span>
+                          <span className="text-amber-300 font-mono">{newsItem.human_impact_profile.value_of_human_life_assigned || '₹0 - ₹5 Lakhs'}</span>
+                        </div>
+                        <p className="text-stone-400 text-[10px] leading-tight">
+                          {newsItem.human_impact_profile.life_valuation_formula || 'Implicit discount relative to SC VSL benchmark (₹4.5 Cr).'}
+                        </p>
+                      </div>
+                    )}
+
+                    {/* YouTube Shorts / Media Evidence */}
+                    {newsItem.human_impact_profile?.media_evidence && newsItem.human_impact_profile.media_evidence.length > 0 && (
+                      <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                        {newsItem.human_impact_profile.media_evidence.map((media: any, idx: number) => (
+                          <a
+                            key={idx}
+                            href={media.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-950/60 hover:bg-red-900/70 border border-red-800/80 text-red-300 text-[10px] font-bold transition-all shadow-sm"
+                          >
+                            <span>▶</span>
+                            <span>Ground Shorts ({media.platform || 'YouTube'})</span>
+                          </a>
+                        ))}
+                      </div>
+                    )}
 
                     {/* Stances */}
                     {isExpanded && (
@@ -1052,13 +1112,13 @@ export const MobileView: React.FC<MobileViewProps> = ({ onExit }) => {
 
                       <button
                         onClick={() => {
-                          const newsPrompt = `Socrates, let's debate the ethical implications of this breaking news: '${newsItem.title}'. Summary: ${newsItem.summary}. Which fundamental moral axioms and constitutional rights are in conflict?`;
+                          const inquiryPrompt = buildChatInquiryPrompt(displayTitle, combativeQ, userPoliticalIdentity || 'apolitical');
                           if (newsItem.violatedNodes && newsItem.violatedNodes.length > 0) {
                             setAiMatchedNodeIds(newsItem.violatedNodes);
                           }
-                          executeChatInquiry(newsPrompt);
+                          executeChatInquiry(inquiryPrompt);
                         }}
-                        className="px-2.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 font-black text-[11px] flex items-center gap-1 shadow-sm active:scale-95 transition-all"
+                        className="px-2.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-stone-950 font-black text-[11px] flex items-center gap-1 shadow-sm active:scale-95 transition-all cursor-pointer"
                       >
                         <Bot className="w-3 h-3" />
                         <span>⚔️ Debate with Socrates</span>

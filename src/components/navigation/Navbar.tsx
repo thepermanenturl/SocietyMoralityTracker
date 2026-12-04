@@ -1,12 +1,18 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useMoralityStore } from '../../store/useMoralityStore';
 import { VizParadigm } from '../../types/morality';
-import { Sparkles, Moon, Sun, Newspaper, Bot, Settings, Vote, HelpCircle, Building2, Smartphone } from 'lucide-react';
+import { Sparkles, Moon, Sun, Newspaper, Bot, Settings, Vote, HelpCircle, Building2, Smartphone, Compass, Sprout, ChevronDown, ChevronUp, Layers, Clock } from 'lucide-react';
 
-export const Navbar: React.FC = () => {
+interface NavbarProps {
+  isSalienceVisible?: boolean;
+}
+
+export const Navbar: React.FC<NavbarProps> = ({ isSalienceVisible = false }) => {
   const {
     activeParadigm,
     setActiveParadigm,
+    audienceMode,
+    setIsAudienceModalOpen,
     isDarkMode,
     toggleDarkMode,
     isPhoneSimulatorOpen,
@@ -17,8 +23,13 @@ export const Navbar: React.FC = () => {
     setActiveDrawer,
     toggleChat,
     toggleSettings,
-    resetAll
+    toggleEpochTimelineMinimized,
+    resetAll,
+    ideologyProfile,
+    userPoliticalIdentity
   } = useMoralityStore();
+
+
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,7 +45,7 @@ export const Navbar: React.FC = () => {
   };
 
   return (
-    <header className={`fixed top-0 left-0 right-0 h-16 ${isDarkMode ? 'bg-stone-900/95 text-stone-100 border-amber-900/40' : 'bg-[#f0ece4]/95 text-stone-900 border-orange-900/25'} backdrop-blur-md border-b z-40 px-3 sm:px-6 flex items-center justify-between shadow-sm`}>
+    <header className={`fixed top-0 left-0 right-0 h-16 transition-all duration-300 ${isDarkMode ? 'bg-stone-900/95 text-stone-100 border-amber-900/40' : 'bg-[#f0ece4]/95 text-stone-900 border-orange-900/25'} backdrop-blur-md border-b z-40 px-3 sm:px-6 flex items-center justify-between shadow-sm`}>
       {/* Brand Logo & Reset Button */}
       <div 
         onClick={resetAll}
@@ -66,95 +77,101 @@ export const Navbar: React.FC = () => {
         </button>
       </form>
 
-      {/* Navigation & Controls (Desktop & Mobile Compact) */}
+      {/* 4 Primary Navigation Controls */}
       <div className="flex items-center gap-1.5 sm:gap-2.5">
-        {/* View / Paradigm Selector (Desktop) */}
+        {/* 1. Perspective / Track Switcher */}
+        <button
+          id="btn-track-switcher"
+          onClick={() => setIsAudienceModalOpen(true)}
+          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all border shadow-sm cursor-pointer ${
+            audienceMode === 'child'
+              ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300 hover:bg-emerald-900/60 hover:border-emerald-400'
+              : 'bg-amber-950/80 border-amber-500/60 text-amber-300 hover:bg-amber-900/60 hover:border-amber-400'
+          }`}
+          title="Current Perspective Track. Click to switch between Young Explorer (Child) and Citizen & Thinker (Adult)."
+        >
+          {audienceMode === 'child' ? (
+            <>
+              <Sprout className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span className="hidden sm:inline">🌱 Child View</span>
+              <span className="text-[10px] text-emerald-300 font-semibold bg-emerald-900/60 px-1.5 py-0.5 rounded border border-emerald-700/50">Change</span>
+            </>
+          ) : (
+            <>
+              <Compass className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span className="hidden sm:inline">🏛️ Adult View</span>
+              <span className="text-[10px] text-amber-300 font-semibold bg-amber-900/60 px-1.5 py-0.5 rounded border border-amber-700/50">Change</span>
+            </>
+          )}
+        </button>
+
+        {/* Rigidity Gauge (visible if user has selected a political caricature) */}
+        {userPoliticalIdentity && (
+          <div 
+            className={`hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-mono font-bold shadow-sm ${
+              (ideologyProfile?.rigidityIndex ?? 85) > 65
+                ? 'bg-rose-950/70 border-rose-800/60 text-rose-300'
+                : (ideologyProfile?.rigidityIndex ?? 85) > 40
+                ? 'bg-amber-950/70 border-amber-800/60 text-amber-300'
+                : 'bg-emerald-950/70 border-emerald-800/60 text-emerald-300'
+            }`}
+            title={`Ideological Rigidity Index: ${ideologyProfile?.rigidityIndex ?? 85}%. Decreases as you converse with opposing viewpoints, engage in Socratic dialectics, and review convictions.`}
+          >
+            <span className="text-[11px]">🫧</span>
+            <span className="text-[10px] uppercase tracking-wider text-stone-400">Rigidity:</span>
+            <span>{ideologyProfile?.rigidityIndex ?? 85}%</span>
+          </div>
+        )}
+
+        {/* 2. Paradigm Selector (3 Clustered Groups) */}
         <select
           id="tour-paradigm-selector"
           value={activeParadigm}
           onChange={(e) => setActiveParadigm(e.target.value as VizParadigm)}
           className={`hidden sm:block ${isDarkMode ? 'bg-stone-800 border-amber-900/40 text-stone-200' : 'bg-white border-amber-300 text-stone-800'} border text-xs font-semibold rounded-lg px-2.5 py-1.5 focus:outline-none cursor-pointer`}
         >
-          <option value="tree">🌿 Axiomatic Morality Tree</option>
-          <option value="prism">💎 Refractive Prism & Scheme Engine</option>
-          <option value="schemes">🏛️ Scheme Audit Table</option>
+          <optgroup label="🌿 Axiomatic Foundations" className="font-bold text-amber-400 bg-stone-900">
+            <option value="simple_tree">🌱 Simple Goodness Tree</option>
+            <option value="tree">🌳 Axiomatic Morality Tree (2D)</option>
+            <option value="morality_tracker_3d">🌌 Axiomatic Morality Tree (3D)</option>
+          </optgroup>
+          <optgroup label="⚖️ Ground Reality & Policy" className="font-bold text-sky-400 bg-stone-900">
+            <option value="prism">💎 Refractive Prism & Scheme Engine</option>
+            <option value="schemes">📊 Scheme Audit Table</option>
+            <option value="ternary">🔺 Trialectical Ternary Canvas</option>
+          </optgroup>
+          <optgroup label="💭 Societal Foresight" className="font-bold text-purple-400 bg-stone-900">
+            <option value="dreamer">💭 Dreamer Simulation Engine</option>
+          </optgroup>
         </select>
 
-        {/* Theme Toggle */}
-        <button
-          id="tour-theme-toggle"
-          onClick={toggleDarkMode}
-          className={`p-2 rounded-lg ${isDarkMode ? 'bg-stone-800 border-amber-900/40 text-stone-300' : 'bg-white border-amber-300 text-amber-900'} border hover:border-amber-500 transition-colors`}
-          title={isDarkMode ? 'Switch to Sandalwood Parchment Light Mode' : 'Switch to Dark Mode'}
-        >
-          {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-stone-700" />}
-        </button>
-
-        {/* Settings Button */}
-        <button
-          id="tour-settings"
-          onClick={() => toggleSettings(true)}
-          className={`p-2 rounded-lg ${isDarkMode ? 'bg-stone-800 border-amber-900/40 text-stone-300' : 'bg-white border-amber-300 text-stone-800'} border hover:text-amber-400 transition-colors`}
-          title="Agent Connection Details & Portable Morality Context"
-        >
-          <Settings className="w-4 h-4" />
-        </button>
-
-        {/* Guided Tour Replay Button (Desktop) */}
-        <button
-          id="tour-help"
-          onClick={triggerGuidedTour}
-          className={`hidden md:block p-2 rounded-lg ${isDarkMode ? 'bg-stone-800 border-amber-900/40 text-amber-300 hover:bg-stone-700' : 'bg-amber-100 border-amber-300 text-amber-900 hover:bg-amber-200'} border transition-all`}
-          title="Start Guided Tour & Feature Overview"
-        >
-          <HelpCircle className="w-4 h-4 text-amber-400" />
-        </button>
-
-        {/* Phone Preview / Mobile Dimension Debugger Button */}
-        <button
-          onClick={() => togglePhoneSimulator(!isPhoneSimulatorOpen)}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black transition-all border cursor-pointer ${
-            isPhoneSimulatorOpen
-              ? 'bg-purple-600 border-purple-400 text-white shadow-md shadow-purple-950/50 animate-pulse'
-              : isDarkMode
-                ? 'bg-purple-950/60 border-purple-800/80 text-purple-300 hover:bg-purple-900/60'
-                : 'bg-purple-100 border-purple-300 text-purple-900 hover:bg-purple-200'
-          }`}
-          title="Open Mobile Dimension Debugger & Phone Simulator"
-        >
-          <Smartphone className="w-4 h-4 text-purple-400" />
-          <span className="hidden sm:inline">📱 Phone Preview</span>
-        </button>
-
-        {/* Desktop-Only Feature Buttons */}
-        <div className="hidden lg:flex items-center gap-1.5">
-          {/* News Feed Button */}
+        {/* 4. Settings & Theme Controls */}
+        <div className="flex items-center gap-1">
           <button
-            id="tour-news-feed"
-            onClick={() => setActiveDrawer(activeDrawer === 'news' ? null : 'news')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${
-              activeDrawer === 'news'
-                ? 'bg-amber-700 border-amber-400 text-white shadow-md shadow-amber-900/40'
-                : 'bg-stone-800 border-amber-900/40 text-stone-200 hover:border-amber-600'
-            }`}
+            id="tour-theme-toggle"
+            onClick={toggleDarkMode}
+            className={`p-2 rounded-lg ${isDarkMode ? 'bg-stone-800 border-amber-900/40 text-stone-300' : 'bg-white border-amber-300 text-amber-900'} border hover:border-amber-500 transition-colors`}
+            title={isDarkMode ? 'Switch to Sandalwood Parchment Light Mode' : 'Switch to Dark Mode'}
           >
-            <Newspaper className="w-4 h-4 text-amber-300" />
-            <span>News Feed</span>
+            {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-stone-700" />}
           </button>
 
-          {/* Unified Democracy & Voting Button (Electorate, Bills & Condorcet Engine) */}
           <button
-            id="tour-electorate"
-            onClick={() => setActiveDrawer(activeDrawer === 'electorate' || activeDrawer === 'condorcet' ? null : 'electorate')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${
-              activeDrawer === 'electorate' || activeDrawer === 'condorcet'
-                ? 'bg-emerald-700 border-emerald-400 text-white shadow-md shadow-emerald-900/40'
-                : 'bg-stone-800 border-amber-900/40 text-stone-200 hover:border-amber-600'
-            }`}
-            title="Electorate Demographics, Parliamentary Bills & Condorcet Voting Simulation"
+            id="tour-settings"
+            onClick={() => toggleSettings(true)}
+            className={`p-2 rounded-lg ${isDarkMode ? 'bg-stone-800 border-amber-900/40 text-stone-300' : 'bg-white border-amber-300 text-stone-800'} border hover:text-amber-400 transition-colors`}
+            title="Agent Connection Details & Portable Morality Context"
           >
-            <Vote className="w-4 h-4 text-emerald-400" />
-            <span>Democracy &amp; Voting</span>
+            <Settings className="w-4 h-4" />
+          </button>
+
+          <button
+            id="tour-help"
+            onClick={triggerGuidedTour}
+            className={`hidden md:block p-2 rounded-lg ${isDarkMode ? 'bg-stone-800 border-amber-900/40 text-amber-300 hover:bg-stone-700' : 'bg-amber-100 border-amber-300 text-amber-900 hover:bg-amber-200'} border transition-all`}
+            title="Start Guided Tour & Feature Overview"
+          >
+            <HelpCircle className="w-4 h-4 text-amber-400" />
           </button>
         </div>
       </div>

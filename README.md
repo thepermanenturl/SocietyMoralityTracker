@@ -1,25 +1,3 @@
-# makeMoralityTrackable — the morality tracker
-
-**What it is:** A web app that breaks morality down into a tree of simple statements and maps news and laws onto it, so anyone can see why something is judged right or wrong.
-
-**Status:** ACTIVE · last worked on 2026-10-18 · the public product; the live site runs on Cloudflare from this repository (public on GitHub).
-
-**How to start:**
-    cd "LIVE\makeMoralityTrackable"
-    npm run dev            # opens http://localhost:3000
-With the local AI services and the simulator: cd LIVE; .\run_ecosystem.ps1 -Profile morality
-(starts ports 8000, 8001, 8002 and 3000; run it from inside LIVE, it calls tests\ by a relative path).
-Tests: npm test
-
-**Depends on:** sibling folder LIVE\moral_commons (its web source is pulled into local builds);
-for the simulator view also LIVE\make_engine, LIVE\make_a_brain and LIVE\make_a_sense; Node.js; Cloudflare
-Wrangler only for 'npm run dev:worker'. Keys by name only, kept in '.dev.vars' (never shown).
-
-**What the owner wanted next** (from the conversation history, 2026-10-28):
-> "For now, check if the news generation and picking is working and how to make it work"
-
----
-
 ﻿# 🏛️ Society Morality Tracker
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Cloudflare%20Edge-f38020?style=for-the-badge&logo=cloudflare&logoColor=white)](https://socrates-morality.spandanb790.workers.dev)

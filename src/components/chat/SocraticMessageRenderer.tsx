@@ -2,6 +2,7 @@ import React, { useState, useMemo, useCallback } from 'react';
 import { useMoralityStore } from '../../store/useMoralityStore';
 import { ENRICHED_MORALITY_NODES, EnrichedMoralityNode } from '../../data/moralityNodesData';
 import { PARLIAMENTARY_BILLS, ParliamentaryBill } from '../../data/parliamentaryBillsData';
+import { ChatInquiryCard } from '../../store/types';
 import {
   Sparkles,
   TreePine,
@@ -25,6 +26,8 @@ export interface SocraticMessageRendererProps {
   onCopy?: (text: string) => void;
   showTreeButton?: boolean;
   showTensionMeter?: boolean;
+  inquiryCard?: ChatInquiryCard;
+  matchedNodeIds?: string[];
 }
 
 export interface NodeLayerColorConfig {
@@ -1266,6 +1269,222 @@ export const renderInlineFormattedText = (rawText: string): React.ReactNode[] =>
   return elements;
 };
 
+export const InquiryCardView: React.FC<{
+  inquiryCard: ChatInquiryCard;
+  timestamp?: string;
+  onCopy?: (text: string) => void;
+}> = ({ inquiryCard, timestamp, onCopy }) => {
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const handleCopyPrompt = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      const textToCopy = inquiryCard.rawPrompt || inquiryCard.topic || '';
+      if (onCopy) onCopy(textToCopy);
+      else await navigator.clipboard.writeText(textToCopy);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  return (
+    <div className="w-full bg-gradient-to-br from-amber-950/40 via-stone-900/90 to-amber-950/30 border border-amber-500/50 rounded-2xl p-4 shadow-xl text-left space-y-2.5 backdrop-blur-md">
+      {/* Header Badge */}
+      <div className="flex items-center justify-between gap-2 border-b border-amber-900/40 pb-2">
+        <div className="flex items-center gap-2">
+          <span className="text-[10.5px] font-mono font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-amber-900/80 border border-amber-500/60 text-amber-200 shadow-xs">
+            {inquiryCard.badge}
+          </span>
+          {inquiryCard.targetId && (
+            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-stone-950 border border-amber-800/60 text-amber-300">
+              [{inquiryCard.targetId}]
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          {timestamp && (
+            <span className="text-[9.5px] font-mono text-amber-300/70">{timestamp}</span>
+          )}
+        </div>
+      </div>
+
+      {/* Title & Core Topic */}
+      <div>
+        <h3 className="text-sm font-black font-serif-axiom text-amber-200 tracking-tight leading-snug">
+          {inquiryCard.title}
+        </h3>
+        <p className="text-xs text-stone-200 mt-1.5 italic font-serif leading-relaxed bg-stone-950/40 p-2.5 rounded-xl border border-amber-950/60">
+          "{inquiryCard.topic}"
+        </p>
+      </div>
+
+      {/* Lens / Tribal Calibration */}
+      {inquiryCard.lens && (
+        <div className="flex items-center gap-2 text-[10px] pt-0.5">
+          <span className="text-stone-400 font-semibold">Perspective Lens:</span>
+          <span className="px-2 py-0.5 rounded-md bg-stone-900 border border-amber-800/50 font-mono font-semibold text-amber-300">
+            {inquiryCard.lens}
+          </span>
+        </div>
+      )}
+
+      {/* Raw Prompt Accordion */}
+      {inquiryCard.rawPrompt && (
+        <div className="pt-2 border-t border-amber-900/40">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setIsExpanded(!isExpanded)}
+              className="text-[10px] text-amber-400/90 hover:text-amber-200 flex items-center gap-1 font-mono transition-colors cursor-pointer select-none"
+            >
+              <span>{isExpanded ? '▾ Hide Full Raw Prompt' : '▸ View Full Raw Prompt'}</span>
+              <span className="text-stone-500 font-normal">({inquiryCard.rawPrompt.length} chars)</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyPrompt}
+              className="text-[10px] text-stone-400 hover:text-amber-300 flex items-center gap-1 font-mono transition-colors cursor-pointer"
+            >
+              {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+              <span>{copied ? 'Copied' : 'Copy Prompt'}</span>
+            </button>
+          </div>
+          {isExpanded && (
+            <div className="mt-2 p-3 rounded-xl bg-stone-950/95 border border-amber-900/50 text-[10.5px] font-mono text-amber-100/90 whitespace-pre-wrap max-h-48 overflow-y-auto leading-relaxed shadow-inner">
+              {inquiryCard.rawPrompt}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const ChainOfLogicNodesCard: React.FC<{
+  nodeIds: string[];
+  onHighlightAll: () => void;
+  isIlluminated?: boolean;
+}> = ({ nodeIds, onHighlightAll, isIlluminated }) => {
+  const { setAiMatchedNodeIds, setHighlightRationale, setSelectedNode } = useMoralityStore();
+  const [activeFocusedId, setActiveFocusedId] = useState<string | null>(null);
+
+  const resolvedNodes = useMemo(() => {
+    const list = nodeIds.map((id) => resolveNodeOrBill(id));
+    return list.sort((a, b) => {
+      const getLayerRank = (layer: number | 'bill') => (layer === 'bill' ? 99 : layer);
+      return getLayerRank(a.layer) - getLayerRank(b.layer);
+    });
+  }, [nodeIds]);
+
+  if (resolvedNodes.length === 0) return null;
+
+  const handleNodeClick = (info: ResolvedNodeInfo) => {
+    setActiveFocusedId(info.id);
+    setAiMatchedNodeIds([info.id]);
+    setHighlightRationale({
+      title: `Node Focus: [${info.id}]`,
+      icon: info.colorConfig.icon,
+      body: `${info.title}: ${info.statement}`,
+      nodeIds: [info.id]
+    });
+    setTimeout(() => setActiveFocusedId(null), 2500);
+  };
+
+  const handleInspectNode = (info: ResolvedNodeInfo, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (info.node) {
+      setSelectedNode(info.node);
+    } else {
+      setSelectedNode(info.id);
+    }
+  };
+
+  return (
+    <div className="w-full bg-stone-950/90 border border-amber-800/50 rounded-2xl p-3.5 shadow-xl space-y-2.5 my-2.5 animate-in fade-in duration-300">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/40 pb-2">
+        <div className="flex items-center gap-2">
+          <div className="w-6 h-6 rounded-lg bg-emerald-950/90 border border-emerald-500/60 flex items-center justify-center text-emerald-400">
+            <TreePine className="w-3.5 h-3.5" />
+          </div>
+          <div>
+            <h4 className="text-xs font-bold text-amber-200 font-serif-axiom flex items-center gap-1.5">
+              <span>Chain of Logic Nodes</span>
+              <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full bg-amber-950 border border-amber-800 text-amber-300">
+                {resolvedNodes.length} Anchors
+              </span>
+            </h4>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onHighlightAll}
+          className={`px-2.5 py-1 rounded-xl text-[10.5px] font-bold flex items-center gap-1.5 border transition-all cursor-pointer shadow-sm active:scale-95 ${
+            isIlluminated
+              ? 'bg-emerald-600 text-white border-emerald-400 ring-2 ring-emerald-400/50 animate-pulse'
+              : 'bg-amber-950/80 hover:bg-amber-900 text-amber-300 border-amber-700/60 hover:border-amber-400'
+          }`}
+          title="Highlight all nodes simultaneously in the tree"
+        >
+          <Sparkles className="w-3 h-3 text-amber-400" />
+          <span>{isIlluminated ? '✓ Highlighted in Tree!' : '✨ Highlight All in Tree'}</span>
+        </button>
+      </div>
+
+      {/* Horizontal Chain Flow */}
+      <div className="flex items-center gap-2 overflow-x-auto py-1 scrollbar-thin scrollbar-thumb-amber-900/40">
+        {resolvedNodes.map((info, idx) => {
+          const isFocused = activeFocusedId === info.id;
+          return (
+            <React.Fragment key={info.id + '-' + idx}>
+              <div
+                onClick={() => handleNodeClick(info)}
+                className={`group shrink-0 flex items-center gap-2.5 px-3 py-2 rounded-xl border text-xs cursor-pointer transition-all duration-200 select-none shadow-md ${
+                  isFocused
+                    ? 'ring-2 ring-emerald-400 scale-105 ' + info.colorConfig.bg + ' ' + info.colorConfig.border
+                    : info.colorConfig.bg + ' ' + info.colorConfig.border + ' hover:scale-[1.02]'
+                }`}
+                title={`Click to focus [${info.id}] on canvas`}
+              >
+                <span className="text-base leading-none">{info.colorConfig.icon}</span>
+                <div className="flex flex-col min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono font-bold text-[10px] text-amber-300">[{info.id}]</span>
+                    <span className={`text-xs font-bold truncate max-w-[140px] ${info.colorConfig.text}`}>
+                      {info.title}
+                    </span>
+                  </div>
+                  <span className="text-[9.5px] text-stone-400 truncate max-w-[160px]">
+                    {info.colorConfig.layerLabel}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={(e) => handleInspectNode(info, e)}
+                  className="p-1 rounded hover:bg-white/15 text-stone-400 hover:text-white transition-colors ml-0.5"
+                  title="Inspect node details"
+                >
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {idx < resolvedNodes.length - 1 && (
+                <div className="text-amber-500/60 font-bold text-xs shrink-0 select-none px-0.5 animate-pulse">
+                  ➔
+                </div>
+              )}
+            </React.Fragment>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
 export const SocraticMessageRenderer: React.FC<SocraticMessageRendererProps> = ({
   content,
   sender = 'bot',
@@ -1274,11 +1493,18 @@ export const SocraticMessageRenderer: React.FC<SocraticMessageRendererProps> = (
   className = '',
   onCopy,
   showTreeButton = true,
-  showTensionMeter = true
+  showTensionMeter = true,
+  inquiryCard,
+  matchedNodeIds
 }) => {
   const { setAiMatchedNodeIds, setHighlightRationale } = useMoralityStore();
   const [copied, setCopied] = useState<boolean>(false);
   const [illuminated, setIlluminated] = useState<boolean>(false);
+
+  // If user sent an inquiry card, render the clean InquiryCardView!
+  if (sender === 'user' && inquiryCard) {
+    return <InquiryCardView inquiryCard={inquiryCard} timestamp={timestamp} onCopy={onCopy} />;
+  }
 
   // 1. Clean message content
   const cleanContent = useMemo(() => {
@@ -1299,6 +1525,12 @@ export const SocraticMessageRenderer: React.FC<SocraticMessageRendererProps> = (
     () => extractReferencedNodeIds(cleanContent),
     [cleanContent]
   );
+
+  // Combined referenced and matched node IDs for chain representation
+  const allReferencedNodeIds = useMemo(() => {
+    const combined = new Set([...referencedNodeIds, ...(matchedNodeIds || [])]);
+    return Array.from(combined);
+  }, [referencedNodeIds, matchedNodeIds]);
 
   // 3. Extract moral tension dialectic
   const moralTension = useMemo(
@@ -1326,17 +1558,17 @@ export const SocraticMessageRenderer: React.FC<SocraticMessageRendererProps> = (
 
   // Message-Level Tree Illumination Click Action
   const handleIlluminateTree = useCallback(() => {
-    if (referencedNodeIds.length === 0) return;
+    if (allReferencedNodeIds.length === 0) return;
     setIlluminated(true);
-    setAiMatchedNodeIds(referencedNodeIds);
+    setAiMatchedNodeIds(allReferencedNodeIds);
     setHighlightRationale({
       title: 'Socrates Grounding',
       icon: '🏛️',
-      body: 'Illuminated ' + referencedNodeIds.length + ' foundational node(s) referenced in this ethical reflection: ' + referencedNodeIds.join(', '),
-      nodeIds: referencedNodeIds
+      body: 'Illuminated ' + allReferencedNodeIds.length + ' foundational node(s) referenced in this ethical reflection: ' + allReferencedNodeIds.join(', '),
+      nodeIds: allReferencedNodeIds
     });
     setTimeout(() => setIlluminated(false), 3000);
-  }, [referencedNodeIds, setAiMatchedNodeIds, setHighlightRationale]);
+  }, [allReferencedNodeIds, setAiMatchedNodeIds, setHighlightRationale]);
 
   return (
     <div
@@ -1504,6 +1736,15 @@ export const SocraticMessageRenderer: React.FC<SocraticMessageRendererProps> = (
           }
         })}
       </div>
+
+      {/* 3.5. Chain of Logic Nodes Tree Card */}
+      {sender === 'bot' && allReferencedNodeIds.length > 0 && (
+        <ChainOfLogicNodesCard
+          nodeIds={allReferencedNodeIds}
+          onHighlightAll={handleIlluminateTree}
+          isIlluminated={illuminated}
+        />
+      )}
 
       {/* 4. Footer Utilities */}
       <div className="flex items-center justify-between pt-1.5 mt-1 border-t border-amber-900/30 text-[9.5px]">

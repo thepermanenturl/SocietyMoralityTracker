@@ -11,38 +11,48 @@ import {
   Newspaper, 
   HelpCircle, 
   ArrowRight, 
-  Layers 
+  Layers,
+  Trophy,
+  Zap,
+  Briefcase,
+  Megaphone
 } from 'lucide-react';
 import axios from 'axios';
 import { CONFIG } from '../../config';
 import { NEWS_FEED_DATA } from '../../data/newsFeedData';
-import { 
-  cleanCardTitle, 
+import { PoliticalIdentity } from '../../types/morality';
+import { cleanCardTitle, 
   getCombativeQuestion, 
   getCardCategoryBadge, 
-  buildChatInquiryPrompt 
+  buildChatInquiryPrompt,
+  categorizeNewsForIdentity,
+  extractVerifiedFact,
+  extractFramingTactic,
+  extractAxiomaticTension,
+  formatNewsDate
 } from '../../utils/newsFormatting';
+import { getDetailedImpactProfile } from '../../data/humanImpactData';
 
 // Pre-enriched fallback library ensuring the issue directory is NEVER blank
 const ENRICHED_NEWS_FALLBACK = NEWS_FEED_DATA.map((item, idx) => {
-  let highest_dissonance_for: 'liberal' | 'conservative' | 'apolitical' = 'apolitical';
-  let dissonance_score = 75;
-  let apathy_disruption_index = 80;
-  let dissonance_rationale = item.upholderStance?.analysis || item.summary;
+  const detailed = getDetailedImpactProfile(item.id, item.title);
+  
+  let highest_dissonance_for: 'liberal' | 'conservative' | 'apolitical' = detailed?.highest_dissonance_for || 'apolitical';
+  let dissonance_score = detailed?.dissonance_score || 75;
+  let apathy_disruption_index = detailed?.apathy_disruption_index || 80;
+  let dissonance_rationale = detailed?.dissonance_rationale || item.upholderStance?.analysis || item.summary;
 
-  const t = (item.title + ' ' + (item.category || '')).toLowerCase();
-  if (t.includes('caa') || t.includes('waqf') || t.includes('protest')) {
-    highest_dissonance_for = 'liberal';
-    dissonance_score = 85;
-    apathy_disruption_index = 60;
-  } else if (t.includes('demonetisation') || t.includes('electoral bond') || t.includes('farm') || t.includes('pegasus') || t.includes('manipur')) {
-    highest_dissonance_for = 'conservative';
-    dissonance_score = 90;
-    apathy_disruption_index = 65;
-  } else {
-    highest_dissonance_for = 'apolitical';
-    dissonance_score = 70;
-    apathy_disruption_index = 95;
+  if (!detailed) {
+    const t = (item.title + ' ' + (item.category || '')).toLowerCase();
+    if (t.includes('caa') || t.includes('waqf') || t.includes('protest')) {
+      highest_dissonance_for = 'liberal';
+      dissonance_score = 85;
+      apathy_disruption_index = 60;
+    } else if (t.includes('demonetisation') || t.includes('electoral bond') || t.includes('farm') || t.includes('pegasus') || t.includes('manipur')) {
+      highest_dissonance_for = 'conservative';
+      dissonance_score = 90;
+      apathy_disruption_index = 65;
+    }
   }
 
   return {
@@ -52,18 +62,28 @@ const ENRICHED_NEWS_FALLBACK = NEWS_FEED_DATA.map((item, idx) => {
     dissonance_score,
     apathy_disruption_index,
     dissonance_rationale,
-    human_impact_profile: {
+    human_impact_profile: detailed || {
       highest_dissonance_for,
       dissonance_score,
       apathy_disruption_index,
       dissonance_rationale,
-      demographic_hurt: item.violatedNodeTitles ? item.violatedNodeTitles.join(', ') : 'Civil Society & Daily Wage Workers',
-      hurt_percentage: 25,
-      demographic_benefited: 'Executive & State Bureaucracy',
+      demographic_hurt: 'Marginalized Minorities & Vulnerable Citizens',
+      hurt_percentage: 35,
+      demographic_benefited: 'Executive Administration & Commercial Beneficiaries',
       benefited_percentage: 45,
       human_cost: item.summary,
-      value_of_human_life_assigned: 'Collateral consequence of macro-governance policy.',
-      media_evidence: []
+      value_of_human_life_assigned: '₹0 - ₹5 Lakhs State Ex-Gratia (~$0 - $6k)',
+      life_valuation_formula: 'Implicit Valuation: 98% discount relative to Supreme Court Value of Statistical Life benchmark (₹4.5 Cr).',
+      life_valuation_why: 'State administrative doctrine treats civilian casualties and policy displacement as non-compensable macroeconomic friction.',
+      media_evidence: [
+        {
+          type: 'reel',
+          platform: 'youtube',
+          title: `Ground Report: ${cleanCardTitle(item.title)}`,
+          url: `https://www.youtube.com/results?search_query=${encodeURIComponent(cleanCardTitle(item.title) + ' ground report shorts')}&sp=EgIYAQ%253D%253D`,
+          proximity_score: 0.95
+        }
+      ]
     }
   };
 });
@@ -73,19 +93,30 @@ export const NewsSelectionModal: React.FC = () => {
     isNewsSelectionModalOpen, 
     setIsNewsSelectionModalOpen, 
     setSelectedNewsItem,
+    setStanceType,
     setChatInputPrompt,
+    triggerAutoSendInquiry,
     toggleChat,
     setActiveDrawer,
     setAiMatchedNodeIds,
     setHighlightRationale,
     userPoliticalIdentity,
-    setUserPoliticalIdentity
+    setUserPoliticalIdentity,
+    setMobileActiveTab,
+    audienceMode,
+    setIdeologyProfile
   } = useMoralityStore();
 
   const [isLoading, setIsLoading] = useState(true);
   const [newsPayload, setNewsPayload] = useState<{stories: any[], reddit_cards: any[]}>({stories: [], reddit_cards: []});
-  const [showIdentityPicker, setShowIdentityPicker] = useState(!userPoliticalIdentity);
-  const [filterTab, setFilterTab] = useState<'all' | 'news' | 'social'>('all');
+  const [showIdentityPicker, setShowIdentityPicker] = useState(true);
+  const [stanceFilter, setStanceFilter] = useState<'all' | 'proud' | 'disagree'>('all');
+
+  useEffect(() => {
+    if (isNewsSelectionModalOpen) {
+      setShowIdentityPicker(true);
+    }
+  }, [isNewsSelectionModalOpen]);
 
   const getBaseUrl = () => {
     if (typeof window !== 'undefined' && ['localhost', '127.0.0.1', '0.0.0.0'].includes(window.location.hostname)) {
@@ -128,13 +159,21 @@ export const NewsSelectionModal: React.FC = () => {
 
   if (!isNewsSelectionModalOpen) return null;
 
-  const handleIdentitySelect = (identity: 'liberal' | 'conservative' | 'apolitical') => {
+  const handleIdentitySelect = (identity: PoliticalIdentity) => {
     setUserPoliticalIdentity(identity);
+    setIdeologyProfile({
+      selectedIdentity: identity,
+      rigidityIndex: 85,
+      nodesExploredOpposite: 0,
+      convictionShifts: 0,
+      sessionStart: new Date().toISOString()
+    });
     setShowIdentityPicker(false);
   };
 
-  const handleSelectNews = (item: any) => {
+  const handleSelectNews = (item: any, stance: 'proud' | 'disagree') => {
     setSelectedNewsItem(item);
+    setStanceType(stance);
     const violated = item.violatedNodes || item.violated_nodes || [];
     if (violated.length > 0) {
       setAiMatchedNodeIds(violated);
@@ -147,18 +186,28 @@ export const NewsSelectionModal: React.FC = () => {
     // Unveil contextual rationale on the canvas
     setHighlightRationale({
       title: displayTitle,
-      icon: isSocial ? '💬' : '📰',
-      body: `Core Inquiry: "${combativeQ}"\n\nCategory: ${item.category || 'National Issue'} | Source: ${item.newsPublisher || item.source || (isSocial ? 'Community Discourse' : 'National Press')}.\n\n${item.summary || ''}`,
+      icon: isSocial ? '💬' : (stance === 'proud' ? '🏆' : '⚡'),
+      body: `[${stance === 'proud' ? 'Camp Pride' : 'Camp Opposition'}] Core Inquiry: "${combativeQ}"\n\nCategory: ${item.category || 'National Issue'} | Source: ${item.newsPublisher || item.source || (isSocial ? 'Community Discourse' : 'National Press')}.\n\n${item.summary || ''}`,
       nodeIds: violated
     });
 
     setIsNewsSelectionModalOpen(false);
     setActiveDrawer(null);
+    setMobileActiveTab('chat');
     
-    setChatInputPrompt(
-      buildChatInquiryPrompt(displayTitle, combativeQ, userPoliticalIdentity || 'apolitical')
-    );
-    toggleChat(true);
+    const prompt = buildChatInquiryPrompt(displayTitle, combativeQ, userPoliticalIdentity || 'apolitical', stance);
+
+    triggerAutoSendInquiry({
+      prompt,
+      inquiryCard: {
+        type: 'news_debate',
+        badge: isSocial ? '💬 Discourse Audit' : (stance === 'proud' ? '🏆 Camp Pride Debate' : '⚡ Camp Opposition Debate'),
+        title: displayTitle,
+        topic: combativeQ,
+        lens: `Tribe: ${getLensBadgeName()} (${stance === 'proud' ? 'Affirmation' : 'Opposition'})`,
+        rawPrompt: prompt
+      }
+    });
   };
 
   // Combine live stories with sovereign fallback library so the directory is NEVER empty
@@ -182,19 +231,14 @@ export const NewsSelectionModal: React.FC = () => {
     return getScore(b) - getScore(a);
   });
 
-  const newsCount = allCards.filter(c => !c.is_reddit).length;
-  const socialCount = allCards.filter(c => c.is_reddit).length;
-
-  const displayedCards = allCards.filter(item => {
-    if (filterTab === 'news') return !item.is_reddit;
-    if (filterTab === 'social') return item.is_reddit;
-    return true;
-  });
+  const { proudOf, disagreeWith } = categorizeNewsForIdentity(allCards, userPoliticalIdentity);
 
   const getLensBadgeName = () => {
-    if (userPoliticalIdentity === 'conservative') return 'Sovereignty';
-    if (userPoliticalIdentity === 'liberal') return 'Progressive';
-    return 'Civic Welfare';
+    if (userPoliticalIdentity === 'conservative') return 'Andhbhakt';
+    if (userPoliticalIdentity === 'reform_conservative') return 'Fence-Sitting Elitist';
+    if (userPoliticalIdentity === 'liberal') return 'Liberal Coward';
+    if (userPoliticalIdentity === 'rights_activist') return 'Urban Naxal';
+    return 'Apolitical Ostrich';
   };
 
   return (
@@ -206,12 +250,12 @@ export const NewsSelectionModal: React.FC = () => {
           <div>
             <h2 className="text-xl sm:text-2xl font-black text-stone-100 font-serif-axiom flex items-center gap-2.5">
               <Compass className="w-6 h-6 text-amber-400" />
-              {showIdentityPicker ? "Select Your Civic Perspective" : "National Pulse & Public Inquiries"}
+              {showIdentityPicker ? "Adversarial Onboarding & Political Striation" : "National Pulse & Public Inquiries"}
             </h2>
             <p className="text-xs sm:text-sm text-stone-400 mt-1">
               {showIdentityPicker 
-                ? "Choose an interpretive lens to prioritize issues and examine counter-arguments against standard orthodoxies." 
-                : "Select an issue to audit institutional claims, explore conflicting perspectives, and unpack constitutional ethics."}
+                ? "Choose your political camp or opponent insult to calibrate targeted cognitive dissonance and test your moral conviction." 
+                : "Select an issue to audit institutional claims against the Morality Tree and cross-examine convictions with Socrates."}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -219,10 +263,10 @@ export const NewsSelectionModal: React.FC = () => {
               <button
                 onClick={() => setShowIdentityPicker(true)}
                 className="text-xs px-3 py-1.5 rounded-lg bg-stone-800/80 hover:bg-stone-700 text-stone-300 border border-stone-700/60 flex items-center gap-1.5 transition-colors"
-                title="Change Perspective Lens"
+                title="Change Adversarial Caricature"
               >
                 <Compass className="w-3.5 h-3.5 text-amber-400" />
-                <span className="text-stone-400">Lens:</span>
+                <span className="text-stone-400">Tribe:</span>
                 <span className="font-semibold text-amber-300">{getLensBadgeName()}</span>
               </button>
             )}
@@ -240,80 +284,122 @@ export const NewsSelectionModal: React.FC = () => {
         <div className="p-5 overflow-y-auto flex-1 bg-stone-900/40">
           {showIdentityPicker ? (
             /* STEP 1: Perspective Calibration */
-            <div className="py-6 max-w-3xl mx-auto space-y-6">
+            <div className="py-6 max-w-6xl mx-auto space-y-6">
               <div className="text-center mb-6">
                 <span className="text-xs font-mono uppercase tracking-widest text-amber-400 bg-amber-950/60 border border-amber-800/60 px-3 py-1 rounded-full">
-                  Step 1 of 2: Calibrate Perspective
+                  Step 1 of 2: Pick Your Tribal Caricature
                 </span>
                 <h3 className="text-lg font-bold text-stone-200 mt-3 font-serif-axiom">
-                  Which civic viewpoint shapes your news diet?
+                  Which political camp or opponent insult defines your bubble?
                 </h3>
-                <p className="text-xs text-stone-400 mt-1">
-                  We calibrate inquiries based on your perspective to surface critical blindspots and counter-arguments.
+                <p className="text-xs text-stone-400 mt-1 max-w-2xl mx-auto">
+                  We couple your party alignment with the visceral insult used by your opponents to puncture apathy, track ideological rigidity, and expose blindspots.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {/* 1. Progressive / Civil Liberties */}
-                <button
-                  onClick={() => handleIdentitySelect('liberal')}
-                  className="group flex flex-col text-left p-5 rounded-xl border border-sky-900/50 bg-stone-950/70 hover:bg-sky-950/30 hover:border-sky-500/80 transition-all duration-300 hover:shadow-[0_0_25px_rgba(14,165,233,0.2)] relative"
-                >
-                  <div className="w-10 h-10 rounded-lg bg-sky-950/80 border border-sky-600/50 flex items-center justify-center text-sky-400 mb-3 group-hover:scale-105 transition-transform">
-                    <ShieldAlert className="w-5 h-5" />
-                  </div>
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-sky-400 font-bold">Civil Rights & Pluralism</span>
-                  <h4 className="text-base font-black text-stone-100 mt-1 mb-2 font-serif-axiom group-hover:text-sky-300">
-                    Civil Liberties Lens
-                  </h4>
-                  <p className="text-xs text-stone-400 leading-relaxed flex-1">
-                    Prioritizes individual autonomy, minority safeguards, democratic dissent, and rigorous checks on executive overreach and corporate monopoly.
-                  </p>
-                  <div className="mt-4 pt-3 border-t border-stone-800 text-[11px] font-semibold text-sky-400 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
-                    <span>Apply Perspective</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </div>
-                </button>
-
-                {/* 2. Sovereignty / Governance */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+                {/* 1. Conservative - Andhbhakt */}
                 <button
                   onClick={() => handleIdentitySelect('conservative')}
-                  className="group flex flex-col text-left p-5 rounded-xl border border-amber-900/50 bg-stone-950/70 hover:bg-amber-950/30 hover:border-amber-500/80 transition-all duration-300 hover:shadow-[0_0_25px_rgba(245,158,11,0.2)] relative"
+                  className="group flex flex-col text-left p-4 rounded-xl border border-amber-900/50 bg-stone-950/70 hover:bg-amber-950/30 hover:border-amber-500/80 transition-all duration-300 hover:shadow-[0_0_20px_rgba(245,158,11,0.2)] relative"
                 >
-                  <div className="w-10 h-10 rounded-lg bg-amber-950/80 border border-amber-600/50 flex items-center justify-center text-amber-400 mb-3 group-hover:scale-105 transition-transform">
-                    <Flame className="w-5 h-5" />
+                  <div className="w-9 h-9 rounded-lg bg-amber-950/80 border border-amber-600/50 flex items-center justify-center text-amber-400 mb-2.5 group-hover:scale-105 transition-transform">
+                    <Flame className="w-4.5 h-4.5" />
                   </div>
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-amber-400 font-bold">State Capacity & Security</span>
-                  <h4 className="text-base font-black text-stone-100 mt-1 mb-2 font-serif-axiom group-hover:text-amber-300">
-                    Sovereignty Lens
+                  <span className="text-[9px] font-mono uppercase tracking-widest text-amber-400 font-bold">BJP / NDA Loyalism</span>
+                  <h4 className="text-sm font-black text-stone-100 mt-1 mb-1.5 font-serif-axiom group-hover:text-amber-300">
+                    Andhbhakt
                   </h4>
-                  <p className="text-xs text-stone-400 leading-relaxed flex-1">
-                    Prioritizes national security, economic formalization, administrative efficiency, and long-term state integrity against institutional paralysis.
+                  <p className="text-[11px] text-stone-400 leading-relaxed flex-1">
+                    Opponents brand you an uncritical majoritarian devotee. We challenge your blindspots: informal economy wreckage, regulatory dilution, corporate land grabs, and institutional silence.
                   </p>
-                  <div className="mt-4 pt-3 border-t border-stone-800 text-[11px] font-semibold text-amber-400 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
-                    <span>Apply Perspective</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                  <div className="mt-3 pt-2.5 border-t border-stone-800 text-[10px] font-semibold text-amber-400 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+                    <span>Enter as Andhbhakt</span>
+                    <ArrowRight className="w-3 h-3" />
                   </div>
                 </button>
 
-                {/* 3. Civic Infrastructure / Independent */}
+                {/* 2. Reform Conservative - Fence-Sitting Elitist */}
+                <button
+                  onClick={() => handleIdentitySelect('reform_conservative')}
+                  className="group flex flex-col text-left p-4 rounded-xl border border-purple-900/50 bg-stone-950/70 hover:bg-purple-950/30 hover:border-purple-500/80 transition-all duration-300 hover:shadow-[0_0_20px_rgba(168,85,247,0.2)] relative"
+                >
+                  <div className="w-9 h-9 rounded-lg bg-purple-950/80 border border-purple-600/50 flex items-center justify-center text-purple-400 mb-2.5 group-hover:scale-105 transition-transform">
+                    <Briefcase className="w-4.5 h-4.5" />
+                  </div>
+                  <span className="text-[9px] font-mono uppercase tracking-widest text-purple-400 font-bold">Technocrat / Capitalist</span>
+                  <h4 className="text-sm font-black text-stone-100 mt-1 mb-1.5 font-serif-axiom group-hover:text-purple-300">
+                    Fence-Sitting Elitist
+                  </h4>
+                  <p className="text-[11px] text-stone-400 leading-relaxed flex-1">
+                    Opponents brand you an insulated technocrat celebrating GDP while ignoring human precarity. We challenge your blindspots: crony monopolization, paper leaks, inequality, and regulatory capture.
+                  </p>
+                  <div className="mt-3 pt-2.5 border-t border-stone-800 text-[10px] font-semibold text-purple-400 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+                    <span>Enter as Elitist</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </div>
+                </button>
+
+                {/* 3. Apolitical - Apolitical Ostrich */}
                 <button
                   onClick={() => handleIdentitySelect('apolitical')}
-                  className="group flex flex-col text-left p-5 rounded-xl border border-stone-700/50 bg-stone-950/70 hover:bg-stone-800/40 hover:border-emerald-500/80 transition-all duration-300 hover:shadow-[0_0_25px_rgba(16,185,129,0.2)] relative"
+                  className="group flex flex-col text-left p-4 rounded-xl border border-stone-700/50 bg-stone-950/70 hover:bg-stone-800/40 hover:border-emerald-500/80 transition-all duration-300 hover:shadow-[0_0_20px_rgba(16,185,129,0.2)] relative"
                 >
-                  <div className="w-10 h-10 rounded-lg bg-stone-900 border border-stone-600 flex items-center justify-center text-emerald-400 mb-3 group-hover:scale-105 transition-transform">
-                    <Eye className="w-5 h-5" />
+                  <div className="w-9 h-9 rounded-lg bg-stone-900 border border-stone-600 flex items-center justify-center text-emerald-400 mb-2.5 group-hover:scale-105 transition-transform">
+                    <Eye className="w-4.5 h-4.5" />
                   </div>
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-emerald-400 font-bold">Independent & Pragmatic</span>
-                  <h4 className="text-base font-black text-stone-100 mt-1 mb-2 font-serif-axiom group-hover:text-emerald-300">
-                    Civic Welfare Lens
+                  <span className="text-[9px] font-mono uppercase tracking-widest text-emerald-400 font-bold">Privileged Bystander</span>
+                  <h4 className="text-sm font-black text-stone-100 mt-1 mb-1.5 font-serif-axiom group-hover:text-emerald-300">
+                    Apolitical Ostrich
                   </h4>
-                  <p className="text-xs text-stone-400 leading-relaxed flex-1">
-                    Prioritizes public health, air quality, infrastructure safety, basic economic survival, and direct accountability in everyday governance.
+                  <p className="text-[11px] text-stone-400 leading-relaxed flex-1">
+                    Both sides call you an ostrich with your head buried in the sand pretending politics doesn't affect you. We shatter your comfort: toxic air emergencies, bridge collapses, paper leak scandals, and inflation.
                   </p>
-                  <div className="mt-4 pt-3 border-t border-stone-800 text-[11px] font-semibold text-emerald-400 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
-                    <span>Apply Perspective</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                  <div className="mt-3 pt-2.5 border-t border-stone-800 text-[10px] font-semibold text-emerald-400 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+                    <span>Enter as Ostrich</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </div>
+                </button>
+
+                {/* 4. Liberal - Liberal Coward */}
+                <button
+                  onClick={() => handleIdentitySelect('liberal')}
+                  className="group flex flex-col text-left p-4 rounded-xl border border-sky-900/50 bg-stone-950/70 hover:bg-sky-950/30 hover:border-sky-500/80 transition-all duration-300 hover:shadow-[0_0_20px_rgba(14,165,233,0.2)] relative"
+                >
+                  <div className="w-9 h-9 rounded-lg bg-sky-950/80 border border-sky-600/50 flex items-center justify-center text-sky-400 mb-2.5 group-hover:scale-105 transition-transform">
+                    <ShieldAlert className="w-4.5 h-4.5" />
+                  </div>
+                  <span className="text-[9px] font-mono uppercase tracking-widest text-sky-400 font-bold">Congress / Centrist Opp.</span>
+                  <h4 className="text-sm font-black text-stone-100 mt-1 mb-1.5 font-serif-axiom group-hover:text-sky-300">
+                    Liberal Coward
+                  </h4>
+                  <p className="text-[11px] text-stone-400 leading-relaxed flex-1">
+                    Opponents brand you an armchair constitutionalist & selective secularist. We challenge your blindspots: appeasement double-standards, elitist detachment, and silence on opposition corruption.
+                  </p>
+                  <div className="mt-3 pt-2.5 border-t border-stone-800 text-[10px] font-semibold text-sky-400 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+                    <span>Enter as Liberal</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </div>
+                </button>
+
+                {/* 5. Rights Activist - Urban Naxal */}
+                <button
+                  onClick={() => handleIdentitySelect('rights_activist')}
+                  className="group flex flex-col text-left p-4 rounded-xl border border-rose-900/50 bg-stone-950/70 hover:bg-rose-950/30 hover:border-rose-500/80 transition-all duration-300 hover:shadow-[0_0_20px_rgba(244,63,94,0.2)] relative"
+                >
+                  <div className="w-9 h-9 rounded-lg bg-rose-950/80 border border-rose-600/50 flex items-center justify-center text-rose-400 mb-2.5 group-hover:scale-105 transition-transform">
+                    <Megaphone className="w-4.5 h-4.5" />
+                  </div>
+                  <span className="text-[9px] font-mono uppercase tracking-widest text-rose-400 font-bold">Grassroots / Civil Rights</span>
+                  <h4 className="text-sm font-black text-stone-100 mt-1 mb-1.5 font-serif-axiom group-hover:text-rose-300">
+                    Urban Naxal
+                  </h4>
+                  <p className="text-[11px] text-stone-400 leading-relaxed flex-1">
+                    Opponents brand you an agitator obsessed with procedural obstruction. We challenge your blindspots: developmental paralysis, legal hyper-obstruction, romanticization of state weakness, and administrative gridlock.
+                  </p>
+                  <div className="mt-3 pt-2.5 border-t border-stone-800 text-[10px] font-semibold text-rose-400 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+                    <span>Enter as Activist</span>
+                    <ArrowRight className="w-3 h-3" />
                   </div>
                 </button>
               </div>
@@ -327,16 +413,16 @@ export const NewsSelectionModal: React.FC = () => {
               </p>
             </div>
           ) : (
-            /* STEP 2: Categorized, Uncluttered Issues Grid */
-            <div className="space-y-4">
+            /* STEP 2: Dual Categorized Sections (Proud vs Disagree) & Inversion CTA */
+            <div className="space-y-6">
               
-              {/* Categorization Tabs */}
+              {/* Filter Pills */}
               <div className="flex flex-wrap items-center justify-between gap-3 bg-stone-950/80 border border-stone-800/80 rounded-xl p-2.5">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
-                    onClick={() => setFilterTab('all')}
+                    onClick={() => setStanceFilter('all')}
                     className={`text-xs px-3 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1.5 ${
-                      filterTab === 'all'
+                      stanceFilter === 'all'
                         ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm'
                         : 'bg-stone-800/60 text-stone-400 hover:text-stone-200 border border-transparent'
                     }`}
@@ -344,117 +430,226 @@ export const NewsSelectionModal: React.FC = () => {
                     <Layers className="w-3.5 h-3.5" />
                     <span>All Issues</span>
                     <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-stone-900 font-mono text-stone-300">
-                      {allCards.length}
+                      {proudOf.length + disagreeWith.length}
                     </span>
                   </button>
 
                   <button
-                    onClick={() => setFilterTab('news')}
+                    onClick={() => setStanceFilter('proud')}
                     className={`text-xs px-3 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1.5 ${
-                      filterTab === 'news'
-                        ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40 shadow-sm'
+                      stanceFilter === 'proud'
+                        ? 'bg-amber-500/25 text-amber-300 border border-amber-500/50 shadow-sm'
                         : 'bg-stone-800/60 text-stone-400 hover:text-stone-200 border border-transparent'
                     }`}
                   >
-                    <Newspaper className="w-3.5 h-3.5 text-sky-400" />
-                    <span>Verified News & Policy</span>
-                    <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-stone-900 font-mono text-sky-300">
-                      {newsCount}
+                    <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Celebrated Policies</span>
+                    <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-stone-900 font-mono text-amber-300">
+                      {proudOf.length}
                     </span>
                   </button>
 
                   <button
-                    onClick={() => setFilterTab('social')}
+                    onClick={() => setStanceFilter('disagree')}
                     className={`text-xs px-3 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1.5 ${
-                      filterTab === 'social'
-                        ? 'bg-orange-500/20 text-orange-300 border border-orange-500/40 shadow-sm'
+                      stanceFilter === 'disagree'
+                        ? 'bg-rose-500/25 text-rose-300 border border-rose-500/50 shadow-sm'
                         : 'bg-stone-800/60 text-stone-400 hover:text-stone-200 border border-transparent'
                     }`}
                   >
-                    <MessageSquare className="w-3.5 h-3.5 text-orange-400" />
-                    <span>Social Media Discourse</span>
-                    <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-stone-900 font-mono text-orange-300">
-                      {socialCount}
+                    <Zap className="w-3.5 h-3.5 text-rose-400" />
+                    <span>Dismissed Issues</span>
+                    <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-stone-900 font-mono text-rose-300">
+                      {disagreeWith.length}
                     </span>
                   </button>
                 </div>
 
                 <div className="text-[11px] text-stone-400 hidden sm:block">
-                  Click any card to unveil moral breakdown & debate
+                  Truth Sandwich: Verified Fact → Framing Warning → Ethical Trade-Off
                 </div>
               </div>
 
-              {/* Cards Grid: Only Headline & Combative Question */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {displayedCards.map((item, idx) => {
-                  const isReddit = Boolean(item.is_reddit);
-                  const combativeQ = getCombativeQuestion(item);
-                  const displayTitle = cleanCardTitle(item.title);
-                  const sourceLabel = item.newsPublisher || item.source || (isReddit ? (item.title.includes('IndiaSpeaks') ? 'r/IndiaSpeaks' : 'r/india') : 'Verified Press');
-
-                  return (
-                    <div 
-                      key={item.id || idx}
-                      onClick={() => handleSelectNews(item)}
-                      className={`cursor-pointer group flex flex-col justify-between p-4 sm:p-5 rounded-xl border transition-all duration-300 relative overflow-hidden ${
-                        isReddit 
-                          ? 'bg-gradient-to-b from-stone-900 to-stone-950 border-orange-900/40 hover:border-orange-500/80 hover:shadow-[0_0_25px_rgba(249,115,22,0.18)]' 
-                          : 'bg-gradient-to-b from-stone-900 to-stone-950 border-slate-800 hover:border-sky-500/80 hover:shadow-[0_0_25px_rgba(56,189,248,0.18)]'
-                      }`}
-                    >
-                      <div>
-                        {/* Header: Color-Coded Type Badge & Source */}
-                        <div className="flex items-center justify-between gap-2 mb-3">
-                          {(() => {
-                            const badge = getCardCategoryBadge(item);
-                            return (
-                              <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border flex items-center gap-1.5 ${badge.badgeClass}`}>
-                                {isReddit ? (
-                                  <MessageSquare className="w-3 h-3 text-orange-400" />
-                                ) : (
-                                  <Newspaper className="w-3 h-3 text-sky-400" />
-                                )}
-                                <span>{badge.label}</span>
-                              </span>
-                            );
-                          })()}
-
-                          <span className="text-[10px] font-medium text-stone-400 truncate max-w-[140px]" title={sourceLabel}>
-                            {sourceLabel}
-                          </span>
-                        </div>
-
-                        {/* Stated Headline */}
-                        <h3 className="text-sm sm:text-base font-black leading-snug font-serif-axiom mb-3 text-stone-100 group-hover:text-amber-300 transition-colors">
-                          {displayTitle}
-                        </h3>
-
-                        {/* Combative Question Callout */}
-                        <div className={`p-3.5 rounded-xl border text-xs font-serif-axiom leading-relaxed flex items-start gap-2.5 transition-colors ${
-                          isReddit
-                            ? 'bg-orange-950/20 border-orange-900/40 text-orange-200 group-hover:border-orange-700/60'
-                            : 'bg-sky-950/20 border-sky-900/40 text-sky-200 group-hover:border-sky-700/60'
-                        }`}>
-                          <HelpCircle className={`w-4 h-4 shrink-0 mt-0.5 ${isReddit ? 'text-orange-400' : 'text-sky-400'}`} />
-                          <p className="italic font-medium">"{combativeQ}"</p>
-                        </div>
+              {/* SECTION 1: Celebrated Policies (Explore Unseen Trade-Offs) */}
+              {(stanceFilter === 'all' || stanceFilter === 'proud') && (
+                <div className="space-y-3">
+                  <div className="p-3 rounded-xl bg-gradient-to-r from-amber-950/40 via-stone-950/40 to-stone-950/20 border border-amber-800/50 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
+                        <Trophy className="w-4 h-4" />
                       </div>
-
-                      {/* Card Footer: Date & Unveil Trigger */}
-                      <div className="mt-4 pt-3 border-t border-stone-800/80 flex items-center justify-between text-[11px]">
-                        <span className="text-[10px] font-mono text-stone-400">
-                          {item.date || 'Active Discussion'}
-                        </span>
-                        
-                        <div className="flex items-center gap-1 font-bold text-amber-400 group-hover:translate-x-1 transition-transform">
-                          <span>Unveil Breakdown</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </div>
+                      <div>
+                        <h3 className="text-sm font-bold text-amber-200 font-serif-axiom flex items-center gap-2">
+                          <span>Celebrated Policies (Explore Unseen Trade-Offs)</span>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-950/80 text-amber-300 border border-amber-700/60">
+                            {proudOf.length} Issues
+                          </span>
+                        </h3>
+                        <p className="text-[11px] text-stone-400 mt-0.5">
+                          Trophy policies celebrated by your camp. Select to explore causal mechanisms, unseen trade-offs, and ethical tensions with Socrates.
+                        </p>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {proudOf.map((item, idx) => {
+                      const isReddit = Boolean(item.is_reddit);
+                      const combativeQ = getCombativeQuestion(item);
+                      const displayTitle = cleanCardTitle(item.title);
+                      const verifiedFact = extractVerifiedFact(item);
+                      const framingTactic = extractFramingTactic(item, userPoliticalIdentity);
+                      const sourceLabel = item.newsPublisher || item.source || (isReddit ? (item.title.includes('IndiaSpeaks') ? 'r/IndiaSpeaks' : 'r/india') : 'Verified Press');
+
+                      return (
+                        <div 
+                          key={item.id || `proud-${idx}`}
+                          onClick={() => handleSelectNews(item, 'proud')}
+                          className="cursor-pointer group flex flex-col justify-between p-4 sm:p-5 rounded-xl border border-amber-800/40 bg-gradient-to-b from-stone-900/90 to-amber-950/20 hover:border-amber-400 hover:shadow-[0_0_25px_rgba(245,158,11,0.22)] transition-all duration-300 relative overflow-hidden"
+                        >
+                          <div>
+                            {/* Header: Pride Badge & Source */}
+                            <div className="flex items-center justify-between gap-2 mb-3">
+                              <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-amber-700/60 bg-amber-950/80 text-amber-300 flex items-center gap-1.5 shadow-sm">
+                                <Trophy className="w-3 h-3 text-amber-400" />
+                                <span>Camp Pride</span>
+                              </span>
+
+                              <span className="text-[10px] font-medium text-stone-400 truncate max-w-[140px]" title={sourceLabel}>
+                                {sourceLabel}
+                              </span>
+                            </div>
+
+                            {/* Truth Sandwich Element 1: Headline & Verified Fact */}
+                            <h3 className="text-sm sm:text-base font-black leading-snug font-serif-axiom mb-1.5 text-stone-100 group-hover:text-amber-300 transition-colors">
+                              {displayTitle}
+                            </h3>
+                            <p className="text-[11px] text-stone-400 leading-relaxed line-clamp-2 mb-2">
+                              {verifiedFact}
+                            </p>
+
+                            {/* Truth Sandwich Element 2: Subtle Framing & Tactic Warning Banner */}
+                            <div className="my-2.5 px-3 py-2 rounded-lg bg-stone-950/70 border border-amber-900/30 text-stone-300 text-[11px] italic flex items-start gap-2">
+                              <Compass className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                              <span className="leading-snug">{framingTactic}</span>
+                            </div>
+
+                            {/* Truth Sandwich Element 3: Axiomatic Ethical Tension / Ground Question */}
+                            <div className="p-3 rounded-xl border border-amber-900/40 bg-amber-950/20 text-amber-200 group-hover:border-amber-700/60 text-xs font-serif-axiom leading-relaxed flex items-start gap-2.5 transition-colors">
+                              <HelpCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+                              <p className="italic font-medium">"{combativeQ}"</p>
+                            </div>
+                          </div>
+
+                          {/* Footer CTA */}
+                          <div className="mt-4 pt-3 border-t border-stone-800/80 flex items-center justify-between text-[11px]">
+                            <span className="text-[10px] font-mono font-semibold text-stone-300">
+                              {formatNewsDate(item)}
+                            </span>
+                            
+                            <div className="flex items-center gap-1.5 font-bold text-amber-400 group-hover:translate-x-1 transition-transform">
+                              <Compass className="w-3.5 h-3.5 text-amber-400" />
+                              <span>Explore Causal Mechanism</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* SECTION 2: Dismissed Issues (Explore Ground Suffering) */}
+              {(stanceFilter === 'all' || stanceFilter === 'disagree') && (
+                <div className="space-y-3">
+                  <div className="p-3 rounded-xl bg-gradient-to-r from-rose-950/40 via-stone-950/40 to-stone-950/20 border border-rose-800/50 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-rose-400 shrink-0">
+                        <Zap className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-bold text-rose-200 font-serif-axiom flex items-center gap-2">
+                          <span>Dismissed Issues (Explore Ground Suffering)</span>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-950/80 text-rose-300 border border-rose-700/60">
+                            {disagreeWith.length} Issues
+                          </span>
+                        </h3>
+                        <p className="text-[11px] text-stone-400 mt-0.5">
+                          Controversies, rulings, & protests your camp resists or dismisses. Select to explore causal mechanisms and acknowledge unexamined ground suffering.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {disagreeWith.map((item, idx) => {
+                      const isReddit = Boolean(item.is_reddit);
+                      const combativeQ = getCombativeQuestion(item);
+                      const displayTitle = cleanCardTitle(item.title);
+                      const verifiedFact = extractVerifiedFact(item);
+                      const framingTactic = extractFramingTactic(item, userPoliticalIdentity);
+                      const sourceLabel = item.newsPublisher || item.source || (isReddit ? (item.title.includes('IndiaSpeaks') ? 'r/IndiaSpeaks' : 'r/india') : 'Verified Press');
+
+                      return (
+                        <div 
+                          key={item.id || `disagree-${idx}`}
+                          onClick={() => handleSelectNews(item, 'disagree')}
+                          className="cursor-pointer group flex flex-col justify-between p-4 sm:p-5 rounded-xl border border-rose-900/40 bg-gradient-to-b from-stone-900/90 to-rose-950/20 hover:border-rose-400 hover:shadow-[0_0_25px_rgba(244,63,94,0.22)] transition-all duration-300 relative overflow-hidden"
+                        >
+                          <div>
+                            {/* Header: Opposition Badge & Source */}
+                            <div className="flex items-center justify-between gap-2 mb-3">
+                              <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-rose-800/60 bg-rose-950/80 text-rose-300 flex items-center gap-1.5 shadow-sm">
+                                <Zap className="w-3 h-3 text-rose-400" />
+                                <span>Camp Opposition</span>
+                              </span>
+
+                              <span className="text-[10px] font-medium text-stone-400 truncate max-w-[140px]" title={sourceLabel}>
+                                {sourceLabel}
+                              </span>
+                            </div>
+
+                            {/* Truth Sandwich Element 1: Headline & Verified Fact */}
+                            <h3 className="text-sm sm:text-base font-black leading-snug font-serif-axiom mb-1.5 text-stone-100 group-hover:text-rose-300 transition-colors">
+                              {displayTitle}
+                            </h3>
+                            <p className="text-[11px] text-stone-400 leading-relaxed line-clamp-2 mb-2">
+                              {verifiedFact}
+                            </p>
+
+                            {/* Truth Sandwich Element 2: Subtle Framing & Tactic Warning Banner */}
+                            <div className="my-2.5 px-3 py-2 rounded-lg bg-stone-950/70 border border-rose-900/30 text-stone-300 text-[11px] italic flex items-start gap-2">
+                              <Compass className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                              <span className="leading-snug">{framingTactic}</span>
+                            </div>
+
+                            {/* Truth Sandwich Element 3: Axiomatic Ethical Tension / Ground Question */}
+                            <div className="p-3 rounded-xl border border-rose-900/40 bg-rose-950/20 text-rose-200 group-hover:border-rose-700/60 text-xs font-serif-axiom leading-relaxed flex items-start gap-2.5 transition-colors">
+                              <HelpCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+                              <p className="italic font-medium">"{combativeQ}"</p>
+                            </div>
+                          </div>
+
+                          {/* Footer CTA */}
+                          <div className="mt-4 pt-3 border-t border-stone-800/80 flex items-center justify-between text-[11px]">
+                            <span className="text-[10px] font-mono font-semibold text-stone-300">
+                              {formatNewsDate(item)}
+                            </span>
+                            
+                            <div className="flex items-center gap-1.5 font-bold text-rose-400 group-hover:translate-x-1 transition-transform">
+                              <Compass className="w-3.5 h-3.5 text-rose-400" />
+                              <span>Explore Causal Mechanism</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
             </div>
           )}
         </div>
