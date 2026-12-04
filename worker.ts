@@ -1,94 +1,48 @@
-import { onRequestPost, onRequestOptions } from './functions/api/chat';
-import { onRequestPost as onPrismPost, onRequestOptions as onPrismOptions } from './functions/api/prism';
+// Security fix 2026-12-04: the open Gemini proxy routes (/api/chat, /api/prism/refract) were removed.
+// They had no auth, no rate limit and wildcard CORS, so anyone could spend the owner's Gemini quota.
+// The guarded replacement (/api/guide with Durable Object limits) lives on the 'journey' branch.
+// The news pass-through now forwards only GET requests for the two read routes.
 
 export interface Env {
-  GEMINI_API_KEY?: string;
   ASSETS: { fetch: (request: Request) => Promise<Response> };
 }
 
+const CORTEX_ORIGIN = 'https://cortex-organ-516655590388.us-central1.run.app';
+const NEWS_READ_PATHS = new Set(['/api/news', '/api/news/triad']);
+
+const json = (body: unknown, status: number): Response =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  });
+
 export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
-    // Route /api/prism/refract
-    if (url.pathname === '/api/prism/refract') {
-      if (request.method === 'OPTIONS') {
-        return onPrismOptions();
-      }
-      if (request.method === 'POST') {
-        return onPrismPost({ request, env } as any);
-      }
+    if (url.pathname === '/api/health') {
+      if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+      return json({ status: 'ok', service: 'Socrates (Cloudflare Edge)', timestamp: new Date().toISOString() }, 200);
     }
 
-    // Route /api/chat or /api/health requests directly to the Gemini edge handler
-    if (url.pathname === '/api/chat' || url.pathname === '/api/health') {
-      if (request.method === 'OPTIONS') {
-        return onRequestOptions();
-      }
-      if (request.method === 'GET') {
-        return new Response(
-          JSON.stringify({
-            status: 'ok',
-            model: 'Gemini 1.5 Flash',
-            service: 'Socrates Socratic Reasoning Engine (Cloudflare Edge)',
-            timestamp: new Date().toISOString()
-          }),
-          {
-            status: 200,
-            headers: {
-              'Content-Type': 'application/json',
-              'Access-Control-Allow-Origin': '*',
-              'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-              'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-            }
-          }
-        );
-      }
-      if (request.method === 'POST') {
-        return onRequestPost({
-          request,
-          env,
-          params: {},
-          waitUntil: ctx.waitUntil.bind(ctx),
-          next: () => Promise.resolve(new Response('Not Found', { status: 404 })),
-          data: {},
-          functionPath: '/api/chat'
-        } as any);
-      }
-    }
-
-    // Route /api/news/triad or /api/news to Cloud Cortex Organ on Cloud Run
-    if (url.pathname.startsWith('/api/news')) {
-      if (request.method === 'OPTIONS') {
-        return onRequestOptions();
-      }
-      const cloudRunUrl = `https://cortex-organ-516655590388.us-central1.run.app${url.pathname}${url.search}`;
+    if (NEWS_READ_PATHS.has(url.pathname)) {
+      if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
       try {
-        const cloudResponse = await fetch(cloudRunUrl, {
-          method: request.method,
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-          },
-          body: request.method !== 'GET' && request.method !== 'HEAD' ? request.body : undefined,
+        const upstream = await fetch(`${CORTEX_ORIGIN}${url.pathname}${url.search}`, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
         });
-        const respHeaders = new Headers(cloudResponse.headers);
-        respHeaders.set('Access-Control-Allow-Origin', '*');
-        respHeaders.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-        respHeaders.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-        return new Response(cloudResponse.body, {
-          status: cloudResponse.status,
-          headers: respHeaders,
+        return new Response(upstream.body, {
+          status: upstream.status,
+          headers: { 'Content-Type': upstream.headers.get('Content-Type') ?? 'application/json', 'Cache-Control': 'no-store' },
         });
-      } catch (proxyErr) {
-        return new Response(
-          JSON.stringify({ status: 'ok', source: 'edge_proxy_fallback', stories: [] }),
-          { status: 200, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } }
-        );
+      } catch {
+        return json({ error: 'upstream_unavailable' }, 502);
       }
     }
 
-    // Fallback: Serve static HTML, CSS, JS, and PWA assets
+    if (url.pathname.startsWith('/api/')) return json({ error: 'not_found' }, 404);
+
     return env.ASSETS.fetch(request);
-  }
+  },
 };
